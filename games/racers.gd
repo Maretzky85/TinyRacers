@@ -41,6 +41,10 @@ var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
 var backwards := false
+const SLOW = 1.1                # seconds of slow motion when a round is won
+var slow_t := 0.0
+var photo: ImageTexture = null  # the winning moment
+var photo_t := 0.0
 var teams := false              # players 0 + 3 against 1 + 2
 const TEAM = [0, 1, 1, 0]
 const TEAM_COL = [Color("ffe66b"), Color("c38bff")]
@@ -240,6 +244,15 @@ func _start_round(from: int) -> void:
 
 func _physics_process(dt: float) -> void:
 	if over: return
+	var real := dt
+	photo_t += dt
+	if slow_t > 0.0:
+		if slow_t > 0.2 and slow_t - dt <= 0.2: _take_photo()   # before the flash and the banner
+		slow_t -= dt
+		dt *= 0.22
+		if slow_t <= 0.0:
+			photo_t = 0.0
+			Sfx.play("pick", -4, 0.7)
 	st_t += dt
 	clock += dt
 	shake = move_toward(shake, 0.0, 40.0 * dt)
@@ -269,7 +282,7 @@ func _physics_process(dt: float) -> void:
 				_after_round()
 		"bonus":
 			if st_t > 1.2 + 1.7 * bonus.size(): finish(_final_order())
-	_move_cam(dt)
+	_move_cam(real)
 
 func _mates(a: int, b: int) -> bool:
 	return teams and TEAM[a] == TEAM[b]
@@ -468,6 +481,7 @@ func _leader() -> int:
 func _cam_target() -> Vector2:
 	var l := _leader()
 	if l < 0: return cam.position
+	if slow_t > 0.0: return cars[last_winner].position
 	var sum := Vector2.ZERO
 	var cnt := 0
 	for i in n:
@@ -486,7 +500,7 @@ func _move_cam(dt: float) -> void:
 			z = minf(z, minf(HALF.x / o.x, HALF.y / o.y))
 	z = maxf(z, 0.72 if st_t < SUDDEN or state != "race" else 0.85)
 	if state == "over":
-		z = 1.3
+		z = 1.75 if slow_t > 0.0 else 1.3
 	var zz := lerpf(cam.zoom.x, z, 1.0 - exp(-3.0 * dt))
 	cam.zoom = Vector2(zz, zz)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
@@ -1000,6 +1014,34 @@ func _eliminate(i: int) -> void:
 	Sfx.play("pop")
 	shake = maxf(shake, 8.0)
 
+func _take_photo() -> void:
+	if DisplayServer.get_name() == "headless": return
+	await RenderingServer.frame_post_draw
+	if not is_inside_tree(): return
+	var img := get_viewport().get_texture().get_image()
+	if img == null or img.is_empty(): return
+	var f := img.get_width() / 1920.0   # the window may be smaller than the game
+	var at: Vector2 = (cars[last_winner].position - cam.position) * cam.zoom.x + HALF
+	var c := Vector2(clampf(at.x, 360, 1560), clampf(at.y, 370, 810))
+	img = img.get_region(Rect2i(Rect2((c - Vector2(360, 270)) * f, Vector2(720, 540) * f)))
+	photo = ImageTexture.create_from_image(img)
+
+func _draw_photo(ci: Node2D) -> void:
+	if slow_t > 0.0:   # cinema bars
+		var h := 90.0 * minf((SLOW - slow_t) / 0.2, 1.0)
+		ci.draw_rect(Rect2(0, 0, 1920, h + 14.0), Color(0.04, 0.03, 0.07))
+		ci.draw_rect(Rect2(0, 1080 - h, 1920, h), Color(0.04, 0.03, 0.07))
+		return
+	if photo_t < 0.25: ci.draw_rect(Rect2(0, 0, 1920, 1080), Color(1, 1, 1, 0.8 * (1.0 - photo_t / 0.25)))
+	if photo == null: return
+	var k := ease(clampf(photo_t / 0.35, 0.0, 1.0), 0.3)
+	ci.draw_set_transform(Vector2(1560, lerpf(1500, 760, k)), lerpf(0.5, 0.07, k))
+	ci.draw_rect(Rect2(-242, -202, 500, 440), Color(0, 0, 0, 0.3))
+	ci.draw_rect(Rect2(-250, -214, 500, 440), Color("fbf7ec"))
+	ci.draw_texture_rect(photo, Rect2(-228, -192, 456, 342), false)
+	ci.draw_string(ThemeDB.fallback_font, Vector2(-228, 204), "%s, round %d" % [Players.NAMES[last_winner], round_no], HORIZONTAL_ALIGNMENT_CENTER, 456, 38, Color("3a3040"))
+	ci.draw_set_transform(Vector2.ZERO)
+
 func _end_round() -> void:
 	var order: Array = out_order.duplicate()
 	for i in _alive(): order.append(i)
@@ -1012,6 +1054,8 @@ func _end_round() -> void:
 	Sfx.play("win", -4)
 	state = "over"
 	st_t = 0.0
+	photo = null
+	if Opt.on("photo"): slow_t = SLOW
 
 func _puff(p: Vector2, cnt: int, col: Color, spd: float) -> void:
 	if puffs.size() > 260: return
@@ -1183,6 +1227,7 @@ func _draw_hud(ci: Node2D) -> void:
 			text(ci, Vector2(1040, 505 + k * 190), "%s  +3" % Players.NAMES[bonus[k].who], 62, Players.COLORS[bonus[k].who])
 	var lines: Array = []   # messages never cover each other or the banner
 	for p in pops:
+		if slow_t > 0.0: break
 		var y: float = maxf(p.pos.y - p.t * 25.0, 262.0 if event != "" and state == "race" else 160.0)
 		while lines.any(func(q): return absf(q - y) < 54.0): y += 18.0
 		lines.append(y)
@@ -1207,5 +1252,6 @@ func _draw_hud(ci: Node2D) -> void:
 			text(ci, Vector2(tx, 76), "%d%s" % [_team_score(k), " / %d" % target if rounds == 0 else ""], 40, TEAM_COL[k])
 	if luck and state == "race" and st_t > LUCKY_CAP - 5.0:
 		text(ci, Vector2(960, 330), str(ceili(LUCKY_CAP - st_t)), 170, Color("ffe66b"))
-	if state == "over":
+	if state == "over": _draw_photo(ci)
+	if state == "over" and slow_t <= 0.0:
 		text(ci, Vector2(960, 260), Players.NAMES[last_winner] + " WINS THE ROUND!", 96, Players.COLORS[last_winner])

@@ -3,7 +3,6 @@ One upgrade = one commit. Each has a switch in the EXTRAS menu where possible (`
 Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
-2. Photo finish: slow motion and zoom when a round is decided
 3. Shortcuts: narrow, risky side roads
 4. Events: UFO abducts the leader, police chase
 5. Hats: crown for the last winner, silly ones to pick
@@ -11,6 +10,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 
 ## Done
+- Photo finish: slow motion and a snapshot when a round is won
 - Reverse tracks: one race in four runs the other way round
 - tools/to_deck.sh copies the game to the Steam Deck (never tried on a real Deck)
 - Remove an own track from the menu (moved to tracks/removed); tidier menus
