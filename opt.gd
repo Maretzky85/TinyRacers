@@ -11,6 +11,7 @@ const DEFS = [   # id, label, what it does, on by default
 	["drift", "DRIFT BOOST", "For good drivers: a long slide gives a little turbo", false],
 	["bees", "BEES", "Out of the round? Fly on and drop honey", true],
 	["teams", "TEAMS 2 v 2", "First and last car against the two in between", false],
+	["records", "WIN COUNTER", "Lobby shows how often each colour has won", true],
 	["vote", "LAST PICKS THE TRACK", "Grand Prix: the last player chooses what comes next", true],
 	["podium", "PODIUM", "Trophy, fireworks and confetti at the end", true],
 	["relay", "BUILD TOGETHER", "Own track: the wheel goes round every 7 seconds", true],
@@ -22,14 +23,25 @@ const DEFS = [   # id, label, what it does, on by default
 ]
 var values := {}
 var save := true
+var wins := {}             # colour name: matches won by a human
 
 func _ready() -> void:
 	defaults()
 	# Test runs (headless or tools/) must not depend on, or change, what the players chose.
 	save = DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().is_empty()
+	var rec := ConfigFile.new()
+	if save and rec.load("user://records.cfg") == OK and rec.has_section("wins"):
+		for k in rec.get_section_keys("wins"): wins[k] = int(rec.get_value("wins", k))
 	var c := ConfigFile.new()
 	if save and c.load(PATH) == OK:
 		for d in DEFS: values[d[0]] = bool(c.get_value("extras", d[0], d[3]))
+
+func add_win(who: String) -> void:
+	if not save: return
+	wins[who] = int(wins.get(who, 0)) + 1
+	var c := ConfigFile.new()
+	for k in wins: c.set_value("wins", k, wins[k])
+	c.save("user://records.cfg")
 
 func defaults() -> void:
 	for d in DEFS: values[d[0]] = d[3]

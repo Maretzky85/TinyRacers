@@ -3,6 +3,7 @@ extends Node
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	add_child(load("res://main.tscn").instantiate())
+	if OS.has_environment("WINS"): Opt.wins = {"RED": 12, "BLUE": 3}
 	await wait(0.4)
 	for s in a.slice(1):
 		var p := s.split(":")

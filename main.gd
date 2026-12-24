@@ -265,6 +265,7 @@ func _on_finished(r: Array) -> void:
 			ranking = r.duplicate()
 			ranking.sort_custom(func(a, b): return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else r.find(a) < r.find(b))
 	if gp and mix_pos < mix.size() - 1: _offer()
+	if (mix_pos < 0 or mix_pos == mix.size() - 1) and not Players.is_bot(ranking[0]): Opt.add_win(Players.NAMES[ranking[0]])
 	_drop_game.call_deferred()
 	Sfx.play("win")
 	Sfx.play_music("menu")
@@ -349,6 +350,13 @@ func _draw_lobby(ci: Node2D) -> void:
 			_panel(ci, r, col.darkened(0.65), col, 12 if j.ready else 5)
 			_toy(ci, Vector2(c.x, 438), 2.7, col, -0.25 + 0.06 * sin(t * 4.0 + i), j.model)
 			Minigame.text(ci, Vector2(c.x, 520), Players.dev_name(j.dev), 30, Color("c9d4ff"))
+			var w := int(Opt.wins.get(Players.NAMES[i], 0))
+			if w > 0 and Opt.on("records"):   # little cup
+				var cup := r.position + Vector2(38, 40)
+				ci.draw_colored_polygon(PackedVector2Array([cup + Vector2(-15, -15), cup + Vector2(15, -15), cup + Vector2(9, 5), cup + Vector2(-9, 5)]), Color("ffcf3a"))
+				ci.draw_rect(Rect2(cup + Vector2(-3, 4), Vector2(6, 9)), Color("c98f12"))
+				ci.draw_rect(Rect2(cup + Vector2(-10, 12), Vector2(20, 5)), Color("c98f12"))
+				Minigame.text(ci, cup + Vector2(38, 0), str(w), 32, Color("ffe66b"))
 			var rows := [Players.NAMES[i], CarModels.LIST[j.model][1] + ("  (%s)" % CarModels.FEEL[CarModels.LIST[j.model][0]][5] if Opt.on("handling") and int(j.row) == 1 else ""), "PRO: steer + gas" if j.classic else ("LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
 			for q in 4:
 				var on: bool = int(j.row) == q and not j.ready

@@ -5,9 +5,9 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 ## Open
 
 8. New tracks and themes (bathroom, kitchen, pool table)
-12. Records: wins per colour, best streaks
 
 ## Done
+- Win counter in the lobby
 - Teams 2 v 2 (off by default)
 - Santa event: a sleigh drops presents on the road
 - Five more songs (ten in all; nobody has listened yet)
