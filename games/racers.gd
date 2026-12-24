@@ -404,6 +404,7 @@ func _race(dt: float) -> void:
 				else: _rejoin(i)
 			continue
 		_drive_car(i, dt, lead_prog)
+	if Opt.on("engines"): _engines()
 	for a in n:
 		for b in range(a + 1, n):
 			if cars[a].alive and cars[b].alive and fall_t[a] <= 0.0 and fall_t[b] <= 0.0 and _level(a) == _level(b) and absf(alt[a] - alt[b]) < 30.0:
@@ -437,6 +438,16 @@ func _race(dt: float) -> void:
 		rest.sort_custom(func(a, b): return prog[a] < prog[b] if luck or hearts[a] == hearts[b] else hearts[a] < hearts[b])
 		while rest.size() > 1: _eliminate(rest.pop_front())
 	if _alive().size() <= 1: _end_round()
+
+func _engines() -> void:
+	var slide := 0.0
+	for i in n:
+		var c := cars[i]
+		if not c.alive or away[i] or fall_t[i] > 0.0: continue
+		var low := 1.0 / sqrt(c.mass)   # the bus growls, the duck buzzes
+		Sfx.engine(i, (0.55 + c.vel.length() / 640.0 * 1.05 + (0.35 if c.boost_t > 0.0 else 0.0) + (0.3 if alt[i] > 0.0 else 0.0)) * low, -27.0 if Players.is_bot(i) else -22.0)
+		if alt[i] <= 0.0: slide = maxf(slide, 400.0 if c.spin_t > 0.0 and c.vel.length() > 120.0 else c.slip())
+	if slide > 190.0 and not (sky and sky.kind == "snow"): Sfx.engine(4, 0.8 + slide / 900.0, lerpf(-40.0, -25.0, clampf((slide - 190.0) / 200.0, 0.0, 1.0)))
 
 func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	var c := cars[i]

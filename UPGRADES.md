@@ -5,13 +5,13 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 ## Open
 4. Drift boost
 
-7. Engine and tyre sounds
 8. New tracks and themes (bathroom, kitchen, pool table)
 10. More jukebox songs
 11. Teams 2 v 2
 12. Records: wins per colour, best streaks
 
 ## Done
+- Engine and tyre sounds (nobody has listened yet)
 - BIG: Grand Prix of 3, 5 or 7 races; the last player picks the next track; podium with trophy
 - BIG: Drive your own track: lay the road by driving, one bridge allowed, saved in user://tracks
 - More presents: giant, bubble shield, grappling hook
