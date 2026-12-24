@@ -7,6 +7,8 @@ const GAMES = {
 const Tracks = preload("res://games/tracks.gd")
 var TRACKS: Array = ["RANDOM"] + Tracks.names()
 const MIXES = [3, 6, 9]
+const GPS = [3, 5, 7]
+const GP_POINTS = {4: [10, 7, 4, 2], 3: [10, 6, 3], 2: [10, 5], 1: [10]}
 const BONUS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
 var state := "lobby"
 var joined: Array = []      # [{dev, classic, ready}]
@@ -20,6 +22,12 @@ var game_id := ""
 var mix: Array = []
 var mix_pos := -1           # -1 = single game
 var ranking: Array = []
+var gp := false             # Grand Prix: the mix machinery, but only races
+var gp_sel := 1
+var gp_used: Array = []     # track numbers already raced
+var gp_pick: Array = []     # three tracks to choose from
+var gp_cur := 1
+var gp_who := 0             # who chooses: the last human
 var gain: Array = []
 var t := 0.0
 var paused := false
@@ -33,7 +41,7 @@ func _ready() -> void:
 	layer.layer = 50
 	add_child(layer)
 	ui = Painter.make(layer, _draw_ui)
-	entries = ["racers", "build", "mix"]
+	entries = ["racers", "gp", "build", "mix"]
 	for g in ["sumo", "bombtag"]:
 		if ResourceLoader.exists("res://games/%s.gd" % g): entries.append(g)
 	entries.append("music")
@@ -60,7 +68,14 @@ func _physics_process(dt: float) -> void:
 				elif Players.any_just("start") or Players.any_just("action"): _set_pause(false)
 			elif Players.any_just("start"): _set_pause(true)
 		"result":
-			if t > 1.0 and Players.any_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
+			if _choosing():
+				var s := Players.get_state(Players.roster[gp_who].dev)
+				if s.nx_just != 0:
+					gp_cur = posmod(gp_cur + int(s.nx_just), gp_pick.size())
+					Sfx.play("bump", -8)
+				if t > 1.0 and s.action_just or t > 20.0: _next()
+				elif Players.any_just("back") and t > 1.0: _to_menu()
+			elif t > 1.0 and Players.any_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
 			elif Players.any_just("back") and t > 1.0: _to_menu()
 
 func _set_pause(p: bool) -> void:
@@ -131,6 +146,7 @@ func _menu() -> void:
 			Sfx.play("bump", -8)
 		if s.nx_just != 0:
 			if entries[sel] == "racers": track_sel = posmod(track_sel + int(s.nx_just), TRACKS.size())
+			if entries[sel] == "gp": gp_sel = posmod(gp_sel + int(s.nx_just), GPS.size())
 			if entries[sel] == "build": theme_sel = posmod(theme_sel + int(s.nx_just), Builder.THEMES.size())
 			if entries[sel] == "mix": mix_sel = posmod(mix_sel + int(s.nx_just), MIXES.size())
 			if entries[sel] == "music": Sfx.juke_step(int(s.nx_just))
@@ -167,6 +183,7 @@ func _track_built(path: String) -> void:
 	sel = 0
 	for r in Players.roster: r.score = 0
 	mix_pos = -1
+	gp = false
 	_launch("racers", {"track": track_sel - 1})
 
 const EXTRA_COLS = 2
@@ -203,6 +220,14 @@ func _choose(id: String) -> void:
 		return
 	for r in Players.roster: r.score = 0
 	mix_pos = -1
+	gp = id == "gp"
+	if gp:
+		mix = []
+		for k in GPS[gp_sel]: mix.append("racers")
+		mix_pos = 0
+		gp_used = [randi() % Tracks.count()]
+		_launch("racers", {"rounds": 3, "track": gp_used[0]})
+		return
 	if id == "mix":
 		mix = []
 		var bag: Array = []
@@ -234,15 +259,29 @@ func _on_finished(r: Array) -> void:
 	if mix_pos >= 0:
 		var mul := 2 if mix_pos == mix.size() - 1 else 1
 		for k in r.size():
-			gain[r[k]] = BONUS[r.size()][k] * mul
+			gain[r[k]] = (GP_POINTS if gp else BONUS)[r.size()][k] * mul
 			Players.roster[r[k]].score += gain[r[k]]
 		if mix_pos == mix.size() - 1:
 			ranking = r.duplicate()
 			ranking.sort_custom(func(a, b): return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else r.find(a) < r.find(b))
+	if gp and mix_pos < mix.size() - 1: _offer()
 	_drop_game.call_deferred()
 	Sfx.play("win")
 	Sfx.play_music("menu")
 	_go("result")
+
+## Grand Prix: whoever is last (of the humans) picks the next track out of three.
+func _offer() -> void:
+	var free := range(Tracks.count()).filter(func(k): return not gp_used.has(k))
+	free.shuffle()
+	gp_pick = free.slice(0, 3)
+	gp_cur = 1
+	var who := range(Players.roster.size()).filter(func(i): return not Players.is_bot(i))
+	who.sort_custom(func(a, b): return Players.roster[a].score < Players.roster[b].score)
+	gp_who = who[0] if not who.is_empty() else 0
+
+func _choosing() -> bool:
+	return gp and mix_pos >= 0 and mix_pos < mix.size() - 1 and Opt.on("vote")
 
 func _drop_game() -> void:
 	if is_instance_valid(game): game.queue_free()
@@ -251,7 +290,11 @@ func _drop_game() -> void:
 func _next() -> void:
 	if mix_pos >= 0 and mix_pos < mix.size() - 1:
 		mix_pos += 1
-		_launch(mix[mix_pos], {"rounds": 2})
+		if gp:
+			var k: int = gp_pick[gp_cur if Opt.on("vote") else 0]
+			gp_used.append(k)
+			_launch("racers", {"rounds": 3, "track": k})
+		else: _launch(mix[mix_pos], {"rounds": 2})
 	else: _to_menu()
 
 func _to_menu() -> void:
@@ -341,6 +384,9 @@ func _draw_menu(ci: Node2D) -> void:
 				ttl = "MINIGAME MIX"
 				sub = "< %d games >  last one counts double" % MIXES[mix_sel]
 			"quit": ttl = "QUIT"
+			"gp":
+				ttl = "GRAND PRIX"
+				sub = "< %d races >  the last one picks the next track" % GPS[gp_sel]
 			"build":
 				ttl = "DRIVE YOUR OWN TRACK"
 				sub = "< %s >" % Builder.LABELS[Builder.THEMES[theme_sel]]
@@ -361,6 +407,23 @@ func _draw_menu(ci: Node2D) -> void:
 			Minigame.text(ci, r.get_center() + Vector2(0, -20), ttl, 46)
 			Minigame.text(ci, r.get_center() + Vector2(0, 30), sub, 28, Color("ffeeb0"))
 	Minigame.text(ci, Vector2(960, 1040), "A / Enter: play      B / Backspace: players", 30, Color("c9d4ff"))
+
+func _draw_offer(ci: Node2D) -> void:
+	Minigame.text(ci, Vector2(960, 755), "%s PICKS THE NEXT TRACK%s" % [Players.NAMES[gp_who], "  (DOUBLE POINTS!)" if mix_pos + 1 == mix.size() - 1 else ""], 46, Players.COLORS[gp_who])
+	for k in gp_pick.size():
+		var on := k == gp_cur
+		var r := Rect2(150 + k * 550, 800, 520, 250)
+		_panel(ci, r, Color("ff5fa2") if on else Color(1, 1, 1, 0.07), Color.WHITE if on else Color(1, 1, 1, 0.2), 6 if on else 2)
+		var trk: Dictionary = Tracks.get_track(gp_pick[k])
+		var box := Rect2(trk.pts[0], Vector2.ZERO)
+		for p in trk.pts: box = box.expand(p)
+		var s := minf(420.0 / box.size.x, 160.0 / box.size.y)
+		var line := PackedVector2Array()
+		for q in range(0, trk.pts.size(), 4): line.append(r.position + Vector2(260, 108) + (trk.pts[q] - box.get_center()) * s)
+		line.append(line[0])
+		ci.draw_polyline(line, Color(0.08, 0.06, 0.16), 15.0)
+		ci.draw_polyline(line, Color.WHITE, 8.0)
+		Minigame.text(ci, r.position + Vector2(260, 218), trk.name, 30)
 
 func _draw_extras(ci: Node2D) -> void:
 	_backdrop(ci)
@@ -384,14 +447,20 @@ func _draw_result(ci: Node2D) -> void:
 	_backdrop(ci)
 	var final := mix_pos < 0 or mix_pos == mix.size() - 1
 	var win: int = ranking[0]
-	Minigame.text(ci, Vector2(960, 120), Players.NAMES[win] + (" WINS!" if final else " TAKES " + GAMES[game_id][0] + "!"), 120 if final else 80, Players.COLORS[win])
+	if final and Opt.on("podium"):
+		Podium.draw(ci, ranking, t, Players.NAMES[win] + (" WINS THE GRAND PRIX!" if gp else " WINS!"))
+		if mix_pos >= 0 and t > 2.0:
+			for k in ranking.size(): Minigame.text(ci, Vector2([960, 600, 1320, 1690][k], 1000), "%d points" % Players.roster[ranking[k]].score, 34)
+		if t > 1.0: Minigame.text(ci, Vector2(960, 1050), "A / Enter: menu", 34, Color("ffe66b"))
+		return
+	Minigame.text(ci, Vector2(960, 120), Players.NAMES[win] + (" WINS!" if final else " WINS RACE %d!" % (mix_pos + 1) if gp else " TAKES " + GAMES[game_id][0] + "!"), 120 if final else 80, Players.COLORS[win])
 	var order: Array = ranking.duplicate()
 	if mix_pos >= 0 and not final:
 		order.sort_custom(func(a, b): return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else ranking.find(a) < ranking.find(b))
 	for k in order.size():
 		var i: int = order[k]
 		var slide := clampf(t * 3.0 - k * 0.3, 0.0, 1.0)
-		var r := Rect2(360 + (1.0 - slide) * 1600.0, 250 + k * 150, 1200, 126)
+		var r := Rect2(360 + (1.0 - slide) * 1600.0, (180 if _choosing() else 250) + k * (138 if _choosing() else 150), 1200, 126)
 		_panel(ci, r, Players.COLORS[i].darkened(0.6), Players.COLORS[i], 6)
 		Minigame.text(ci, r.position + Vector2(70, 63), str(k + 1), 70)
 		_toy(ci, r.position + Vector2(210, 63), 2.0, Players.COLORS[i], sin(t * 8.0) * 0.2 if k == 0 else 0.0, Players.roster[i].get("model", 0))
@@ -399,6 +468,9 @@ func _draw_result(ci: Node2D) -> void:
 		if mix_pos >= 0:
 			Minigame.text(ci, r.position + Vector2(1090, 63), str(Players.roster[i].score), 72)
 			if gain[i] > 0: Minigame.text(ci, r.position + Vector2(930, 63), "+%d" % gain[i], 50, Color("7dffa0"))
+	if _choosing():
+		_draw_offer(ci)
+		return
 	var foot := "A / Enter: menu"
 	if not final:
 		var last := mix_pos + 1 == mix.size() - 1

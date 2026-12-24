@@ -6,6 +6,8 @@ const DEFS = [   # id, label, what it does, on by default
 	["handling", "CAR HANDLING", "Heavy bus, nimble mini, wild hot rod...", true],
 	["luck", "LUCKY EVENTS", "Cat, swaps, jackpots, bonus stars", true],
 	["presents", "MORE PRESENTS", "Giant car, bubble shield, grappling hook", true],
+	["vote", "LAST PICKS THE TRACK", "Grand Prix: the last player chooses what comes next", true],
+	["podium", "PODIUM", "Trophy, fireworks and confetti at the end", true],
 	["relay", "BUILD TOGETHER", "Own track: the wheel goes round every 7 seconds", true],
 	["night", "NIGHT RACES", "One race in four is run by headlight", true],
 	["weather", "WEATHER", "Sometimes rain or snow: less grip", true],
