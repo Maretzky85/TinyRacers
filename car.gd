@@ -107,22 +107,15 @@ func hit_static(a: Vector2, b: Vector2, r: float) -> float:
 		return -vn
 	return 0.0
 
+## Chosen in the lobby; bots get a random one. EXTRAS can switch models off.
+func model() -> int:
+	return int(Players.roster[idx].get("model", 0)) if Opt.on("models") and idx < Players.roster.size() else 0
+
 func _draw() -> void:
-	var col: Color = Players.COLORS[idx]
-	var dark := col.darkened(0.35)
 	draw_set_transform(Vector2(3, 5).rotated(-rotation))
-	_box(Rect2(-29, -16, 58, 32), Color(0, 0, 0, 0.3), 8)
+	CarModels.shadow(self, model())
 	draw_set_transform(Vector2.ZERO)
-	for p in [Vector2(-18, -17), Vector2(18, -17), Vector2(-18, 17), Vector2(18, 17)]:
-		_box(Rect2(p - Vector2(8, 5), Vector2(16, 10)), Color("1c1c22"), 3)
-	_box(Rect2(-29, -15, 58, 30), dark, 9)
-	_box(Rect2(-28, -13, 56, 26), col, 8)
-	draw_rect(Rect2(-28, -4, 56, 8), Color(1, 1, 1, 0.85))
-	_box(Rect2(-14, -11, 26, 22), Color("20283a"), 6)
-	_box(Rect2(-10, -9, 15, 18), col.lightened(0.15), 4)
-	draw_circle(Vector2(26, -9), 3.5, Color("fff6c8"))
-	draw_circle(Vector2(26, 9), 3.5, Color("fff6c8"))
-	draw_rect(Rect2(-31, -14, 5, 28), dark)
+	CarModels.draw(self, model(), Players.COLORS[idx], Time.get_ticks_msec() / 1000.0)
 
 func _box(r: Rect2, c: Color, rad: int) -> void:
 	var sb := StyleBoxFlat.new()

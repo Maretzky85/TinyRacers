@@ -74,7 +74,7 @@ func _lobby() -> void:
 			if j.dev == dev: me = j
 		if me == null:
 			if (s.action_just or s.start_just and dev != "kb1") and joined.size() < 4:
-				joined.append({"dev": dev, "classic": false, "charm": false, "ready": false, "row": 0, "color": _free_color(joined.size(), 1)})
+				joined.append({"dev": dev, "classic": false, "charm": false, "ready": false, "row": 0, "model": 0, "color": _free_color(joined.size(), 1)})
 				total = maxi(total, joined.size())
 				Sfx.play("pick")
 			continue
@@ -86,22 +86,23 @@ func _lobby() -> void:
 			me.ready = not me.ready
 			Sfx.play("beep")
 		elif s.ny_just != 0 and not me.ready:
-			me.row = posmod(int(me.row) + int(s.ny_just), 3)
+			me.row = posmod(int(me.row) + int(s.ny_just), 4)
 			Sfx.play("bump", -8)
 		elif s.nx_just != 0 and not me.ready:
 			match int(me.row):
 				0: me.color = _free_color(int(me.color) + int(s.nx_just), int(s.nx_just))
-				1:
+				1: me.model = posmod(int(me.model) + int(s.nx_just), CarModels.LIST.size())
+				2:
 					var mode := posmod((2 if me.classic else int(me.charm)) + int(s.nx_just), 3)
 					me.classic = mode == 2
 					me.charm = mode == 1
-				2: total = clampi(total + int(s.nx_just), maxi(2, joined.size()), 4)
+				3: total = clampi(total + int(s.nx_just), maxi(2, joined.size()), 4)
 			Sfx.play("bump", -6)
 	_colors()
 	if joined.size() > 0 and joined.all(func(j): return j.ready):
 		Players.roster = []
-		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "score": 0})
-		while Players.roster.size() < total: Players.roster.append({"dev": "bot", "classic": false, "score": 0})
+		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "model": j.model, "score": 0})
+		while Players.roster.size() < total: Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "score": 0})
 		Sfx.play("go")
 		_go("menu")
 
@@ -244,21 +245,10 @@ func _backdrop(ci: Node2D) -> void:
 		var x := fposmod(i * 260.0 + tm * 40.0, 2400.0) - 300.0
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + 110, 0), Vector2(x - 190, 1080), Vector2(x - 300, 1080)]), Color(1, 1, 1, 0.025))
 
-func _toy(ci: Node2D, p: Vector2, s: float, col: Color, ang := 0.0) -> void:
+func _toy(ci: Node2D, p: Vector2, s: float, col: Color, ang := 0.0, model := 0) -> void:
 	ci.draw_set_transform(p, ang, Vector2(s, s))
-	for w in [Vector2(-18, -17), Vector2(18, -17), Vector2(-18, 17), Vector2(18, 17)]:
-		ci.draw_rect(Rect2(w - Vector2(8, 5), Vector2(16, 10)), Color("16141f"))
-	_panel_small(ci, Rect2(-29, -14, 58, 28), col)
-	ci.draw_rect(Rect2(-28, -4, 56, 8), Color(1, 1, 1, 0.85))
-	_panel_small(ci, Rect2(-14, -11, 26, 22), Color("20283a"))
-	_panel_small(ci, Rect2(-10, -9, 15, 18), col.lightened(0.15))
+	CarModels.draw(ci, model if Opt.on("models") else 0, col, t)
 	ci.draw_set_transform(Vector2.ZERO)
-
-func _panel_small(ci: Node2D, r: Rect2, col: Color) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = col
-	sb.set_corner_radius_all(7)
-	ci.draw_style_box(sb, r)
 
 func _draw_ui(ci: Node2D) -> void:
 	match state:
@@ -284,14 +274,14 @@ func _draw_lobby(ci: Node2D) -> void:
 		if i < joined.size():
 			var j: Dictionary = joined[i]
 			_panel(ci, r, col.darkened(0.65), col, 12 if j.ready else 5)
-			_toy(ci, Vector2(c.x, 450), 3.0, col, -0.25 + 0.06 * sin(t * 4.0 + i))
-			Minigame.text(ci, Vector2(c.x, 550), Players.dev_name(j.dev), 30, Color("c9d4ff"))
-			var rows := [Players.NAMES[i], "PRO: steer + gas" if j.classic else ("LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
-			for q in 3:
+			_toy(ci, Vector2(c.x, 438), 2.7, col, -0.25 + 0.06 * sin(t * 4.0 + i), j.model)
+			Minigame.text(ci, Vector2(c.x, 520), Players.dev_name(j.dev), 30, Color("c9d4ff"))
+			var rows := [Players.NAMES[i], CarModels.LIST[j.model][1], "PRO: steer + gas" if j.classic else ("LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
+			for q in 4:
 				var on: bool = int(j.row) == q and not j.ready
-				var y := 605.0 + q * 52
+				var y := 572.0 + q * 50
 				if on: _panel(ci, Rect2(r.position.x + 18, y - 23, r.size.x - 36, 46), Color(1, 1, 1, 0.16), Color.WHITE, 2)
-				Minigame.text(ci, Vector2(c.x, y), "< %s >" % rows[q] if on else rows[q], 29, [col, Color("7dffa0") if j.charm else Color.WHITE, Color("c9d4ff")][q])
+				Minigame.text(ci, Vector2(c.x, y), "< %s >" % rows[q] if on else rows[q], 29, [col, Color("ffeeb0"), Color("7dffa0") if j.charm else Color.WHITE, Color("c9d4ff")][q])
 			Minigame.text(ci, Vector2(c.x, 782), "READY!" if j.ready else "press again when ready", 46 if j.ready else 26, Color("7dffa0") if j.ready else Color.WHITE)
 		elif i < total:
 			_panel(ci, r, Color(1, 1, 1, 0.05), col.darkened(0.3), 4)
@@ -302,7 +292,7 @@ func _draw_lobby(ci: Node2D) -> void:
 		else:
 			_panel(ci, r, Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.15), 3)
 			Minigame.text(ci, c, "EMPTY", 40, Color(1, 1, 1, 0.4))
-	Minigame.text(ci, Vector2(960, 895), "Up/Down: colour, driving style, bots      Left/Right: change", 36)
+	Minigame.text(ci, Vector2(960, 895), "Up/Down: colour, car, driving style, bots      Left/Right: change", 36)
 	Minigame.text(ci, Vector2(960, 965), "Keyboard: arrows + Enter, or WASD + Space      B / Backspace: leave", 32, Color("c9d4ff"))
 
 func _draw_menu(ci: Node2D) -> void:
@@ -371,7 +361,7 @@ func _draw_result(ci: Node2D) -> void:
 		var r := Rect2(360 + (1.0 - slide) * 1600.0, 250 + k * 150, 1200, 126)
 		_panel(ci, r, Players.COLORS[i].darkened(0.6), Players.COLORS[i], 6)
 		Minigame.text(ci, r.position + Vector2(70, 63), str(k + 1), 70)
-		_toy(ci, r.position + Vector2(210, 63), 2.0, Players.COLORS[i], sin(t * 8.0) * 0.2 if k == 0 else 0.0)
+		_toy(ci, r.position + Vector2(210, 63), 2.0, Players.COLORS[i], sin(t * 8.0) * 0.2 if k == 0 else 0.0, Players.roster[i].get("model", 0))
 		Minigame.text(ci, r.position + Vector2(520, 63), Players.NAMES[i] + (" (bot)" if Players.is_bot(i) else ""), 56, Players.COLORS[i])
 		if mix_pos >= 0:
 			Minigame.text(ci, r.position + Vector2(1090, 63), str(Players.roster[i].score), 72)

@@ -3,7 +3,6 @@ One upgrade = one commit. Each has a switch in the EXTRAS menu where possible (`
 Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
-1. Car models per player (lobby row)
 2. Night races with headlights
 3. Weather: rain, snow
 4. Drift boost
@@ -17,3 +16,4 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 12. Records: wins per colour, best streaks
 
 ## Done
+- Car models: ten bodies, picked in the lobby

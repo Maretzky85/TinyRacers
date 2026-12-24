@@ -2,6 +2,7 @@ extends Node
 ## Extras the players can switch on and off (menu: EXTRAS). Use Opt.on("id"). Saved in user://extras.cfg.
 const PATH = "user://extras.cfg"
 const DEFS = [   # id, label, what it does, on by default
+	["models", "CAR MODELS", "Everybody drives the car they picked", true],
 	["luck", "LUCKY EVENTS", "Cat, swaps, jackpots, bonus stars", true],
 	["hazards", "MOVING HAZARDS", "Trams, sprinkler, toast, trains...", true],
 	["flash", "ENLARGER FLASH", "Darkroom: everybody is blinded for a second", true],
