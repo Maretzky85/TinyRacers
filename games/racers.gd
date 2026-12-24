@@ -38,6 +38,7 @@ var back_t: Array[float] = []   # just returned: show the name
 var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
+var drift_t: Array[float] = []  # how long the current slide has lasted
 var honk_t: Array[float] = []   # counts down after a honk
 var big_t: Array[float] = []    # giant
 var bubble: Array[bool] = []    # blocks the next hit
@@ -131,7 +132,7 @@ func _ready() -> void:
 		prog.append(0); item.append(""); fall_t.append(0.0); stuck_t.append(0.0); lost_t.append(0.0)
 		bot_off.append(0.0); bot_skill.append(0.9); bot_item_t.append(1.0); score.append(0); gained.append(0)
 		hearts.append(HEARTS); away.append(false); back_t.append(0.0); alt.append(0.0); valt.append(0.0); star_t.append(0.0); zap_t.append(0.0)
-		honk_t.append(0.0); big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
+		drift_t.append(0.0); honk_t.append(0.0); big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
 		charm.append(bool(Players.roster[i].get("charm", false)))
 		stats.append({"falls": 0.0, "hits": 0.0, "air": 0.0, "gifts": 0.0, "bumps": 0.0})
 	Painter.make(self, _draw_fx, 7)
@@ -536,6 +537,16 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 		if absf(lat) > lim:
 			c.position -= nn * (lat - signf(lat) * lim)
 			if c.vel.dot(nn) * lat > 0.0: c.vel -= nn * c.vel.dot(nn) * 1.3
+	if Opt.on("drift"):
+		if c.spin_t > 0.0: drift_t[i] = 0.0
+		elif c.slip() > 150.0 and inp.throttle > 0.0:
+			drift_t[i] += dt
+			if drift_t[i] > 0.4: _puff(c.position - Vector2.from_angle(c.heading) * 24.0, 1, Color("5fd4ff") if drift_t[i] < 0.9 else Color("ff9a3a"), 60)
+		elif c.slip() < 90.0:
+			if drift_t[i] > 0.4:
+				c.boost_t = maxf(c.boost_t, minf(0.55, 0.2 + drift_t[i] * 0.3))
+				Sfx.play("boost", -10, 1.3)
+			drift_t[i] = 0.0
 	if c.slip() > 170.0 or c.spin_t > 0.0 and c.vel.length() > 80.0:
 		var back := c.position - Vector2.from_angle(c.heading) * 17.0
 		var sd := Vector2.from_angle(c.heading).orthogonal() * 13.0

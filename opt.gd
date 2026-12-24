@@ -8,6 +8,7 @@ const DEFS = [   # id, label, what it does, on by default
 	["presents", "MORE PRESENTS", "Giant car, bubble shield, grappling hook", true],
 	["engines", "ENGINE SOUNDS", "Quiet motors and squealing tyres", true],
 	["horn", "HORN", "Honk when you have no present to use", true],
+	["drift", "DRIFT BOOST", "For good drivers: a long slide gives a little turbo", false],
 	["vote", "LAST PICKS THE TRACK", "Grand Prix: the last player chooses what comes next", true],
 	["podium", "PODIUM", "Trophy, fireworks and confetti at the end", true],
 	["relay", "BUILD TOGETHER", "Own track: the wheel goes round every 7 seconds", true],
