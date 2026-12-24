@@ -124,6 +124,13 @@ func reset() -> void:
 func _touchable(i: int) -> bool:
 	return race.cars[i].alive and not race.away[i] and race.fall_t[i] <= 0.0 and race.alt[i] <= 0.0 and race.star_t[i] <= 0.0 and race.back_t[i] <= 0.0
 
+## The car in last place (-1 when only one is left).
+func _last() -> int:
+	var up: Array = race._alive()
+	if up.size() < 2: return -1
+	up.sort_custom(func(a, b): return race.prog[a] < race.prog[b])
+	return up[0]
+
 ## Samples from the first car to spot k.
 func _ahead(k: int) -> int:
 	var l: int = race._leader()
@@ -174,6 +181,13 @@ func _cross(c: Dictionary, dt: float) -> void:
 				var y := rel.dot(c.road)
 				var gap: float = Vector2(maxf(0.0, absf(x) - c.hl), y).length() - c.r - Car.RADIUS + 4.0
 				if gap >= 0.0: continue
+				if i == _last():   # whoever is last hops over it instead of being punished
+					if not c.hit.has(i):
+						c.hit.append(i)
+						race.alt[i] = 1.0
+						race.valt[i] = 330.0
+						Sfx.play("boost", -8, 1.5)
+					continue
 				var s := 1.0 if y >= 0.0 else -1.0
 				car.position += c.road * s * minf(-gap, 700.0 * dt)   # always out along the road, never off it
 				if c.hit.has(i): continue
@@ -358,20 +372,20 @@ func _bang(ci: Node2D, p: Vector2) -> void:
 func _signs(ci: Node2D, c: Dictionary) -> void:
 	var half := float(trk.width) * 0.5 + 34.0
 	for s in [-1.0, 1.0]:
-		var p: Vector2 = c.pos + c.dir * half * s + c.road * -78.0
+		var p: Vector2 = c.pos + c.dir * (half + (22.0 if c.kind == "tram" else 0.0)) * s + c.road * -92.0
 		if c.kind != "tram":
 			if c.st == "warn": _bang(ci, p)
 			continue
-		ci.draw_circle(p + Vector2(4, 6), 31.0, Color(0, 0, 0, 0.25))
+		ci.draw_circle(p + Vector2(4, 6), 46.0, Color(0, 0, 0, 0.25))
 		for q in [PI / 4, -PI / 4]:   # St Andrew's cross
-			ci.draw_line(p - Vector2.from_angle(q) * 32.0, p + Vector2.from_angle(q) * 32.0, Color("d2333c"), 14.0)
-			ci.draw_line(p - Vector2.from_angle(q) * 29.0, p + Vector2.from_angle(q) * 29.0, Color.WHITE, 8.0)
+			ci.draw_line(p - Vector2.from_angle(q) * 46.0, p + Vector2.from_angle(q) * 46.0, Color("d2333c"), 20.0)
+			ci.draw_line(p - Vector2.from_angle(q) * 42.0, p + Vector2.from_angle(q) * 42.0, Color.WHITE, 12.0)
 		for q in 2:
 			var lit: bool = c.st != "idle" and int(clock / 0.35) % 2 == q
-			var l := p + Vector2(-19 + 38 * q, 36)
-			ci.draw_circle(l, 14.0, Color("22242b"))
-			ci.draw_circle(l, 10.0, Color("ff3b30") if lit else Color("5a2325"))
-			if lit: ci.draw_circle(l, 22.0, Color(1, 0.2, 0.15, 0.3))
+			var l := p + Vector2(-30 + 60 * q, 54)
+			ci.draw_circle(l, 25.0, Color("22242b"))
+			ci.draw_circle(l, 19.0, Color("ff3b30") if lit else Color("5a2325"))
+			if lit: ci.draw_circle(l, 42.0, Color(1, 0.2, 0.15, 0.3))
 
 func _box(ci: Node2D, r: Rect2, col: Color, rad := 10) -> void:
 	var sb := StyleBoxFlat.new()

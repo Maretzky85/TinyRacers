@@ -401,7 +401,7 @@ func _avenues() -> void:
 				k += 1
 				at += step
 				var name := "lamp" if k % 5 == 0 or not leafy else "smalltree"
-				if _put(name, p, 0.72 if name == "lamp" else _g.randf_range(0.8, 1.0), 0.8):
+				if _put(name, p, 1.3 if name == "lamp" else _g.randf_range(0.8, 1.0), 0.8):
 					_clear_houses(p)
 			at -= len
 
@@ -437,7 +437,7 @@ func _sights() -> void:
 		for k in 8: _try(_pick(["person", "person", "person", "couple"]), p, r + 18, r + 150, 3)
 		var flock := _around(p, r + 40, r + 120)
 		for k in 7: _put("pigeon", _around(flock, 4, 46))
-		_try("lamp", p, r + 25, r + 90)
+		_try("lamp", p, r + 25, r + 110, 10, 1.7)
 		_try(_pick(["bush_flower", "flowerbed", "bush"]), p, r + 35, r + 110)
 
 # ---------------------------------------------------------------- circuits
