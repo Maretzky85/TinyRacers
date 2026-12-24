@@ -13,6 +13,7 @@ const DEFS = [   # id, label, what it does, on by default
 	["bees", "BEES", "Out of the round? Fly on and drop honey", true],
 	["teams", "TEAMS 2 v 2", "First and last car against the two in between", false],
 	["records", "WIN COUNTER", "Lobby shows how often each colour has won", true],
+	["speed", "SPEED SIGNS", "Flames and a ring for turbo, wind for catching up", true],
 	["names", "PRESENT NAMES", "Says what you got when you pick up a present", true],
 	["vote", "LAST PICKS THE TRACK", "Grand Prix: the last player chooses what comes next", true],
 	["podium", "PODIUM", "Trophy, fireworks and confetti at the end", true],

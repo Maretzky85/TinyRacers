@@ -15,6 +15,9 @@ var grip := 5.0
 var turn_rate := 3.9
 var spin_vis := 0.0
 var mass := 1.0
+var soft := false       # racers: speed changes swell and fade instead of jumping
+var push := 0.0         # boost 0..1, eased
+var pace := 1.0         # eased speed_mul
 var offroad := 0.6      # speed left on grass
 
 func setup(i: int, pos: Vector2, h: float) -> void:
@@ -25,6 +28,8 @@ func setup(i: int, pos: Vector2, h: float) -> void:
 	vel = Vector2.ZERO
 	spin_t = 0.0
 	boost_t = 0.0
+	push = 0.0
+	pace = 1.0
 	immune_t = 0.0
 	alive = true
 	visible = true
@@ -33,6 +38,7 @@ func setup(i: int, pos: Vector2, h: float) -> void:
 
 ## Racers only: sumo and bomb tag set their own numbers.
 func feel() -> void:
+	soft = true
 	if not Opt.on("handling") or not Opt.on("models"): return
 	var id: String = CarModels.LIST[model()][0]
 	var f: Array = CarModels.FEEL[id]
@@ -62,7 +68,14 @@ func drive(dt: float, turn: float, throttle: float, speed_mul := 1.0, grip_mul :
 		spin_vis = lerp_angle(spin_vis, 0.0, 1.0 - exp(-14.0 * dt))
 		var top := max_speed * speed_mul
 		var acc := accel
-		if boost_t > 0.0:
+		if soft:
+			pace = move_toward(pace, speed_mul, (0.7 if speed_mul > pace else 2.2) * dt)
+			push = move_toward(push, 1.0 if boost_t > 0.0 else 0.0, (4.0 if boost_t > 0.0 else 1.5) * dt)
+			boost_t = maxf(0.0, boost_t - dt)
+			top = max_speed * pace * (1.0 + 0.38 * push)
+			acc *= 1.0 + 0.9 * push
+			if push > 0.5: throttle = maxf(throttle, 0.9)
+		elif boost_t > 0.0:
 			boost_t -= dt
 			top *= 1.6
 			acc *= 3.0
@@ -75,7 +88,7 @@ func drive(dt: float, turn: float, throttle: float, speed_mul := 1.0, grip_mul :
 		vf = vel.dot(fwd)
 		var vl := vel.dot(side)
 		if absf(vf) > top:
-			vf = move_toward(vf, top * signf(vf), 1500.0 * dt)
+			vf = move_toward(vf, top * signf(vf), (900.0 if soft else 1500.0) * dt)
 		elif throttle != 0.0:
 			vf = move_toward(vf, top * throttle, acc * (2.0 if vf * throttle < 0.0 else 1.0) * dt)
 		else:

@@ -13,6 +13,7 @@ const Shortcuts = preload("res://games/shortcuts.gd")
 var band: Array[float] = []     # catch-up help of each car, 0.28 = 28 % faster
 var gates: Array = []           # barrier of each shortcut {p, d, shut 0..1, closing}
 var gate_told := false
+var size: Array[float] = []     # eased size of each car: giant, tiny rounds
 var on_cut: Array[int] = []     # which shortcut a car is on, -1 = none
 var bot_cut: Array[int] = []    # the one a bot has decided to take
 const RULES = {"ice": "THE ROAD IS ICE!", "giant": "EVERYBODY IS HUGE!", "moon": "MOON JUMPS!", "rockets": "ROCKETS FOR EVERYONE!", "turbo": "TURBO ROUND!", "tiny": "TINY TINY RACERS!"}
@@ -190,7 +191,7 @@ func _ready() -> void:
 		prog.append(0); item.append(""); fall_t.append(0.0); stuck_t.append(0.0); lost_t.append(0.0)
 		bot_off.append(0.0); bot_skill.append(0.9); bot_item_t.append(1.0); score.append(0); gained.append(0)
 		hearts.append(HEARTS); away.append(false); back_t.append(0.0); alt.append(0.0); valt.append(0.0); star_t.append(0.0); zap_t.append(0.0)
-		band.append(0.0); on_cut.append(-1); bot_cut.append(-1)
+		band.append(0.0); size.append(1.0); glide.append({}); on_cut.append(-1); bot_cut.append(-1)
 		name_t.append(0.0); drift_t.append(0.0); honk_t.append(0.0); big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
 		charm.append(bool(Players.roster[i].get("charm", false)))
 		stats.append({"falls": 0.0, "hits": 0.0, "air": 0.0, "gifts": 0.0, "bumps": 0.0})
@@ -264,7 +265,7 @@ func _start_round(from: int) -> void:
 		zap_t[i] = 0.0
 		big_t[i] = 0.0; bubble[i] = false; hook_t[i] = 0.0
 		away[i] = false
-		band[i] = 0.0; on_cut[i] = -1; bot_cut[i] = -1
+		size[i] = 1.0; glide[i] = {}; band[i] = 0.0; on_cut[i] = -1; bot_cut[i] = -1
 		back_t[i] = 0.0
 		alt[i] = 0.0
 		valt[i] = 0.0
@@ -279,6 +280,7 @@ func _start_round(from: int) -> void:
 	paw_t = 0.0
 	sleigh = {}
 	falling.clear()
+	swap = {}
 	boxes = boxes.filter(func(q): return not q.has("life"))
 	next_event = randf_range(5.0, 8.0)
 	jackpot = 2 if luck and round_no > 1 and randf() < 0.35 else 1
@@ -327,6 +329,9 @@ func _physics_process(dt: float) -> void:
 		"over":
 			for c in cars:
 				if c.alive:
+					c.boost_t = 0.0   # no turbo off the table after the flag
+					c.push = 0.0
+					c.vel *= exp(-2.5 * dt)
 					c.drive(dt, 0.0, 0.0)
 			if st_t > 2.2:
 				_after_round()
@@ -398,6 +403,8 @@ func _events(dt: float) -> void:
 		event = EVENTS.keys().filter(func(e): return (e != "santa" or Opt.on("santa")) and (guests or not e in ["ufo", "police"])).pick_random()
 		event = str(opts.get("event", event))   # tools/demo.gd
 		event_t = 1.3
+		turn_by = randi() % 3
+		swap = {}
 		next_event = st_t + randf_range(7.0, 10.0)
 		Sfx.play("beep", 0, 1.5)
 
@@ -463,10 +470,142 @@ func _draw_sleigh(ci: Node2D) -> void:
 	ci.draw_circle(Vector2(3, 0), 3.5, Color.WHITE)
 	ci.draw_set_transform(Vector2.ZERO)
 
-func _do_event() -> void:
-	var up := _alive().filter(func(i): return fall_t[i] <= 0.0 and alt[i] <= 0.0)
-	if up.size() < 2: return
+# ---- changing places: everybody involved flashes first, then flies over in an arc
+var swap := {}                  # a swap present that is about to happen {a, b, t}
+var glide: Array = []           # per car: {} or {from, k (road position it flies to), lat, v, t}
+var turn_by := 1
+const FLIGHT = 0.75
+
+func _swap_plan(up: Array) -> Dictionary:
+	var plan := {}
+	for q in up.size(): plan[up[q]] = up[(q + 1 + turn_by % maxi(1, up.size() - 1)) % up.size()]
+	return plan
+
+func _slot(i: int) -> Dictionary:
+	var c := cars[i]
+	var v := maxf(200.0, c.vel.length())
+	var k := prog[i] + v * FLIGHT / 20.0   # the place keeps moving while you fly
+	for j in trk.jumps:   # never land on a ramp or in a hole
+		var past := posmod(int(k) + 7 - j.i, np)
+		if past < 7 + int(j.after): k += int(j.after) - (past - 7)
+	return {"k": k, "v": v, "lat": clampf((c.position - pts[posmod(prog[i], np)]).dot(_dir(prog[i]).orthogonal()), -70.0, 70.0)}
+
+func _start_glide(i: int, slot: Dictionary) -> void:
+	glide[i] = slot.merged({"from": cars[i].position, "h": cars[i].heading, "t": 0.0})
+	cars[i].spin_t = 0.0
+	hook_t[i] = 0.0
+	bot_cut[i] = -1
+	on_cut[i] = -1
+
+func _glide(i: int, dt: float) -> void:
+	var g: Dictionary = glide[i]
+	var c := cars[i]
+	g.t += dt
+	var k := int(g.k)
+	var to: Vector2 = pts[posmod(k, np)] + _dir(k).orthogonal() * float(g.lat)
+	var f := smoothstep(0.0, 1.0, g.t / FLIGHT)
+	c.position = (g.from as Vector2).lerp(to, f)
+	c.heading = lerp_angle(g.h, _dir(k).angle(), f)
+	c.rotation = c.heading
+	c.immune_t = maxf(c.immune_t, 0.6)
+	c.scale = Vector2.ONE * size[i] * (1.0 + 0.7 * sin(PI * f))
+	c.z_index = 7
+	if randf() < 0.7: _puff(c.position, 1, Players.COLORS[i], 40)
+	if g.t < FLIGHT: return
+	prog[i] = k
+	c.vel = _dir(k) * float(g.v)
+	c.z_index = 3
+	back_t[i] = 1.3
+	lost_t[i] = 0.0
+	glide[i] = {}
+	_puff(c.position, 8, Players.COLORS[i], 200)
+
+func _swaps(dt: float) -> void:
+	if swap.is_empty(): return
+	var a: int = swap.a
+	var b: int = swap.b
+	var ok := func(i): return cars[i].alive and not away[i] and fall_t[i] <= 0.0 and glide[i].is_empty()
+	if not ok.call(a) or not ok.call(b):
+		swap = {}
+		return
+	swap.t -= dt
+	if swap.t > 0.0 or alt[a] > 0.0 or alt[b] > 0.0: return
+	var sa := _slot(a)
+	_start_glide(a, _slot(b))
+	_start_glide(b, sa)
+	swap = {}
+	Sfx.play("go", -3, 1.5)
+
+## Blinking rings, faster and faster, with a dotted line to where each car is going.
+func _draw_warning(ci: Node2D) -> void:
+	var who := {}
+	var left := 1.0
+	if not swap.is_empty():
+		who = {swap.a: swap.b, swap.b: swap.a}
+		left = maxf(swap.t, 0.0)
+	elif event != "" and event_t > 0.0 and state == "race":
+		left = event_t
+		var up := _movable()
+		if event == "shuffle": who = _swap_plan(up)
+		elif event == "turbo":
+			for i in up: who[i] = i
+		elif event == "cat" and up.size() > 0: who = {up[0]: up[0]}
+	var on := fmod(left * (4.0 + 6.0 * (1.0 - minf(left, 1.0))), 1.0) < 0.55
+	for i in who:
+		var p := cars[i].position
+		var q := cars[who[i]].position
+		var col: Color = Players.COLORS[i]
+		if on:
+			ci.draw_arc(p, 50.0, 0, TAU, 32, Color.WHITE, 11.0)
+			ci.draw_arc(p, 50.0, 0, TAU, 32, col, 6.0)
+		var ln := p.distance_to(q)
+		if ln < 110.0: continue
+		var d := (q - p) / ln
+		var side := d.orthogonal() * 12.0
+		var x := 60.0 + fmod(clock * 160.0, 34.0)
+		while x < ln - 55.0:
+			ci.draw_circle(p + d * x + side, 6.0, Color(col, 0.85))
+			x += 34.0
+
+## Why is that car so fast (or slow)? Ring = time left, flames = turbo, wind = catching up, blue drops = slowed.
+func _draw_speed(ci: Node2D) -> void:
+	for i in n:
+		var c := cars[i]
+		if not c.alive or away[i] or fall_t[i] > 0.0 or not glide[i].is_empty(): continue
+		var f := Vector2.from_angle(c.heading)
+		var s := f.orthogonal()
+		var z := c.scale.x
+		var ring := [0.0, Color.WHITE]
+		if star_t[i] > 0.0: ring = [star_t[i] / 4.0, Color.from_hsv(fmod(clock, 1.0), 0.6, 1.0)]
+		elif big_t[i] > 0.0: ring = [big_t[i] / 4.0, Color("2fd06a")]
+		elif zap_t[i] > 0.0: ring = [zap_t[i] / 2.2, Color("5aa0ff")]
+		elif c.boost_t > 0.0: ring = [c.boost_t / 1.2, Color("ffb01f")]
+		if ring[0] > 0.0:
+			ci.draw_arc(c.position, 42.0 * z, 0, TAU, 32, Color(0.08, 0.07, 0.12, 0.45), 8.0)
+			ci.draw_arc(c.position, 42.0 * z, -PI * 0.5, -PI * 0.5 + TAU * minf(ring[0], 1.0), 32, ring[1], 6.0)
+		if zap_t[i] > 0.0 and star_t[i] <= 0.0:
+			for q in 3: ci.draw_circle(c.position + Vector2(-22 + q * 22, -34.0 + fmod(clock * 60.0 + q * 17.0, 34.0)) * z, 5.0, Color("8cc4ff"))
+		if c.push > 0.05:   # two flames
+			var ln := (34.0 + 12.0 * sin(clock * 50.0 + i)) * c.push * z
+			for y in [-9.0, 9.0]:
+				var a: Vector2 = c.position - f * 28.0 * z + s * y * z
+				ci.draw_colored_polygon(PackedVector2Array([a + s * 8.0 * z, a - f * (ln + 14.0), a - s * 8.0 * z]), Color("ff6a1f"))
+				ci.draw_colored_polygon(PackedVector2Array([a + s * 4.5 * z, a - f * (ln * 0.6 + 6.0), a - s * 4.5 * z]), Color("ffe66b"))
+		elif band[i] > 0.03 and c.vel.length() > 250.0:   # wind, longer and denser with more help
+			var k := clampf(band[i] / 0.24, 0.0, 1.0)
+			for q in 2 + int(k * 4.0):
+				var x := fmod(clock * 260.0 + q * 47.0, 90.0)
+				var at := c.position + s * (-24.0 + 48.0 * fmod(q * 0.37, 1.0)) * z - f * (24.0 + x)
+				ci.draw_line(at, at - f * (14.0 + 34.0 * k), Color(1, 1, 1, (0.35 + 0.5 * k) * (1.0 - x / 90.0)), 4.0)
+
+func _movable() -> Array:
+	var up := _alive().filter(func(i): return fall_t[i] <= 0.0 and alt[i] <= 0.0 and glide[i].is_empty())
 	up.sort_custom(func(a, b): return prog[a] > prog[b])
+	return up
+
+func _do_event() -> void:
+	var up := _movable()
+	if up.size() < 2: return
 	match event:
 		"cat":
 			var c := cars[up[0]]
@@ -478,15 +617,10 @@ func _do_event() -> void:
 			shake = 14.0
 			Sfx.play("splat")
 		"shuffle":
-			var spots := up.map(func(i): return [cars[i].position, cars[i].vel, cars[i].heading, prog[i]])
-			var turn := 1 + randi() % (up.size() - 1)
-			for q in up.size():
-				var i: int = up[q]
-				var sp: Array = spots[(q + turn) % up.size()]
-				cars[i].position = sp[0]; cars[i].vel = sp[1]; cars[i].heading = sp[2]; prog[i] = sp[3]
-				cars[i].spin_t = 0.0
-				back_t[i] = 1.3
-				_puff(sp[0], 8, Players.COLORS[i], 200)
+			var plan := _swap_plan(up)
+			var slots := {}
+			for i in up: slots[i] = _slot(i)
+			for i in up: _start_glide(i, slots[plan[i]])
 			Sfx.play("go", -3, 1.4)
 		"gifts":
 			for i in up:
@@ -499,7 +633,7 @@ func _do_event() -> void:
 			sleigh = {"t": 0.0, "k0": prog[up[0]] + 6}
 			Sfx.play("win", -8, 1.3)
 		"turbo":
-			for q in up.size(): cars[up[q]].boost_t = 0.6 + 0.5 * q   # longer the further back
+			for q in up.size(): cars[up[q]].boost_t = 1.2
 			Sfx.play("boost")
 
 func _star(i: int) -> void:
@@ -571,24 +705,30 @@ func _race(dt: float) -> void:
 		var c := cars[i]
 		if not c.alive: continue
 		back_t[i] = maxf(0.0, back_t[i] - dt)
+		big_t[i] = maxf(0.0, big_t[i] - dt)
+		size[i] = lerpf(size[i], (1.9 if big_t[i] > 0.0 else 1.0) * {"giant": 1.6, "tiny": 0.75}.get(rule, 1.0), 1.0 - exp(-6.0 * dt))
+		if not glide[i].is_empty():
+			_glide(i, dt)
+			continue
 		if away[i]:
 			fall_t[i] -= dt
 			if fall_t[i] <= 0.0: _rejoin(i)
 			continue
 		if fall_t[i] > 0.0:
 			fall_t[i] -= dt
-			c.scale = Vector2.ONE * clampf(fall_t[i] / 0.7, 0.05, 1.0)
+			c.scale = Vector2.ONE * size[i] * clampf(fall_t[i] / 0.7, 0.05, 1.0)
 			c.rotation += 9.0 * dt
 			if fall_t[i] <= 0.0:
 				if _view().grow(-60.0).has_point(pts[posmod(prog[i], np)]): _respawn(i)
 				else: _rejoin(i)
 			continue
 		_drive_car(i, dt, lead_prog)
+	_swaps(dt)
 	_barriers(dt)
 	if Opt.on("engines"): _engines()
 	for a in n:
 		for b in range(a + 1, n):
-			if cars[a].alive and cars[b].alive and fall_t[a] <= 0.0 and fall_t[b] <= 0.0 and _level(a) == _level(b) and absf(alt[a] - alt[b]) < 30.0:
+			if cars[a].alive and cars[b].alive and fall_t[a] <= 0.0 and fall_t[b] <= 0.0 and glide[a].is_empty() and glide[b].is_empty() and _level(a) == _level(b) and absf(alt[a] - alt[b]) < 30.0:
 				var hit := Car.collide(cars[a], cars[b], 1.1, {"giant": 1.5, "tiny": 0.8}.get(rule, 1.0))
 				if (big_t[a] > 0.0) != (big_t[b] > 0.0) and cars[a].position.distance_to(cars[b].position) < 72.0:
 					var small := b if big_t[a] > 0.0 else a
@@ -615,7 +755,7 @@ func _race(dt: float) -> void:
 		return
 	# Elimination: off the screen
 	var v := _view().grow(26.0)
-	var gone := _alive().filter(func(i): return fall_t[i] <= 0.0 and not v.has_point(cars[i].position) and i != lead)
+	var gone := _alive().filter(func(i): return fall_t[i] <= 0.0 and glide[i].is_empty() and not v.has_point(cars[i].position) and i != lead)
 	gone.sort_custom(func(a, b): return prog[a] < prog[b])
 	for i in gone:
 		if _alive().size() > 1: _left_behind(i)
@@ -722,8 +862,7 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 		gr = 1.2
 		_puff(c.position, 1, Color.from_hsv(fmod(clock * 1.7, 1.0), 0.7, 1.0), 70)
 	elif zap_t[i] > 0.0: sp *= 0.62
-	big_t[i] = maxf(0.0, big_t[i] - dt)
-	c.scale = Vector2.ONE * lerpf(c.scale.x, (1.9 if big_t[i] > 0.0 else 1.0) * {"giant": 1.6, "tiny": 0.75}.get(rule, 1.0), 1.0 - exp(-9.0 * dt))
+	c.scale = Vector2.ONE * size[i]
 	if big_t[i] > 0.0: sp *= 1.08
 	if hook_t[i] > 0.0:
 		var o := cars[hook_to[i]]
@@ -738,10 +877,9 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 		# the clover finds a present every few seconds
 		if luck and item[i] == "" and int(st_t / 6.0) != int((st_t - dt) / 6.0): _give_item(i)
 	# Quiet rubber band: the further behind, the faster (max +12 %)
-	# It builds up slowly and eases off before tight bends, so the car never lurches forward in a hairpin.
-	var help := clampf((lead_prog - prog[i] - 4) / 26.0, 0.0, 1.0) * ((0.48 if charm[i] else 0.28) if luck else 0.12)
-	help *= clampf(inverse_lerp(0.2, 0.9, minf(_dir(prog[i]).dot(_dir(prog[i] + 9)), _dir(prog[i]).dot(_dir(prog[i] + 18)))), 0.25, 1.0)
-	band[i] = move_toward(band[i], help, (0.16 if help > band[i] else 0.45) * dt)
+	# In proportion to the gap, and so slowly that nobody feels a push.
+	var help := clampf((lead_prog - prog[i] - 4) / 55.0, 0.0, 1.0) * ((0.32 if charm[i] else 0.22) if luck else 0.12)
+	band[i] = move_toward(band[i], help, (0.07 if help > band[i] else 0.12) * dt)
 	sp *= 1.0 + band[i]
 	var inp: Dictionary
 	if Players.is_bot(i):
@@ -859,14 +997,14 @@ func _fly(i: int, dt: float) -> void:
 	if alt[i] <= 0.0:
 		alt[i] = 0.0
 		valt[i] = 0.0
-		c.scale = Vector2.ONE
+		c.scale = Vector2.ONE * size[i]
 		c.vel *= 0.96
 		_puff(c.position, 8, Color(0.95, 0.9, 0.8, 0.8), 130)
 		Sfx.play("bump", -7, 0.7)
 		shake = maxf(shake, 3.0)
 		_jumps(i, c.position)   # landed in the hole after all?
 		return
-	c.scale = Vector2.ONE * (1.0 + alt[i] / 130.0)
+	c.scale = Vector2.ONE * size[i] * (1.0 + alt[i] / 130.0)
 
 func _screen(p: Vector2) -> Vector2:
 	return ((p - cam.position) * cam.zoom.x + HALF).clamp(Vector2(330, 190), Vector2(1590, 960))
@@ -938,7 +1076,7 @@ func _respawn(i: int) -> void:
 			k += int(j.after) - (past - 7)
 			prog[i] = k
 			d = _dir(k)
-	cars[i].scale = Vector2.ONE
+	cars[i].scale = Vector2.ONE * size[i]
 	alt[i] = 0.0
 	valt[i] = 0.0
 	cars[i].setup(i, pts[posmod(k, np)], d.angle())
@@ -1054,15 +1192,9 @@ func _use_item(i: int) -> void:
 			Sfx.play("boom", -8, 1.6)
 		"swap":
 			var l := _leader()
-			if l >= 0 and l != i and alt[l] <= 0.0:
-				var me := [c.position, c.vel, c.heading, prog[i]]
-				var o := cars[l]
-				c.position = o.position; c.vel = o.vel; c.heading = o.heading; prog[i] = prog[l]
-				o.position = me[0]; o.vel = me[1]; o.heading = me[2]; prog[l] = me[3]
-				for q in [i, l]:
-					back_t[q] = 1.3
-					_puff(cars[q].position, 10, Players.COLORS[q], 240)
-				Sfx.play("go", -3, 1.5)
+			if l >= 0 and l != i and alt[l] <= 0.0 and swap.is_empty():
+				swap = {"a": i, "b": l, "t": 1.0}
+				Sfx.play("beep", -4, 1.7)
 			else: c.boost_t = 0.8
 		"oil":
 			oils.append({"pos": c.position - f * 60.0, "owner": i, "t": 0.0, "lvl": _level(i)})
@@ -1259,6 +1391,8 @@ func _draw_fx(ci: Node2D) -> void:
 		col.a *= f
 		ci.draw_circle(p.pos, p.r * (1.6 - f * 0.6), col)
 	_draw_sleigh(ci)
+	_draw_warning(ci)
+	if Opt.on("speed"): _draw_speed(ci)
 	if paw_t > 0.0:   # the cat
 		var k := sin(clampf(paw_t / 0.6, 0.0, 1.0) * PI)
 		var tip := paw + Vector2(0, -260.0 * (1.0 - k))
