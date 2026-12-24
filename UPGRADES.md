@@ -4,10 +4,10 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
 3. Shortcuts: narrow, risky side roads
-6. BIG: car football, 2 v 2 with a giant ball
 
 
 ## Done
+- BIG: car football, 2 v 2, four kinds of ball
 - UFO and police events, both after the leader
 - Ten hats, and a crown for the leader
 - Photo finish: slow motion and a snapshot when a round is won
