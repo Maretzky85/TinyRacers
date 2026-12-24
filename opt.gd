@@ -6,6 +6,7 @@ const DEFS = [   # id, label, what it does, on by default
 	["handling", "CAR HANDLING", "Heavy bus, nimble mini, wild hot rod...", true],
 	["luck", "LUCKY EVENTS", "Cat, swaps, jackpots, bonus stars", true],
 	["night", "NIGHT RACES", "One race in four is run by headlight", true],
+	["weather", "WEATHER", "Sometimes rain or snow: less grip", true],
 	["hazards", "MOVING HAZARDS", "Trams, sprinkler, toast, trains...", true],
 	["flash", "ENLARGER FLASH", "Darkroom: everybody is blinded for a second", true],
 ]

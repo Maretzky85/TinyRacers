@@ -6,6 +6,7 @@ const Tracks = preload("res://games/tracks.gd")
 const TrackArt = preload("res://games/track_art.gd")
 const Nature = preload("res://games/nature.gd")
 const Night = preload("res://games/night.gd")
+const Weather = preload("res://games/weather.gd")
 const Hazards = preload("res://games/hazards.gd")
 var haz: Node2D                 # trams, sprinkler, enlarger flash...
 const PTS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
@@ -37,6 +38,7 @@ var back_t: Array[float] = []   # just returned: show the name
 var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
+var sky = null                  # Weather node or null; opts.weather = rain / snow / none forces it
 var night := false              # opts.night = 1 / 0 forces it
 var luck := true                # opts.luck = 0 turns off events, wild presents and bonus stars
 var charm: Array[bool] = []     # Lucky Charm chosen in the lobby
@@ -101,6 +103,17 @@ func _ready() -> void:
 		haz = Hazards.new()
 		haz.race = self
 		add_child(haz)
+	var outside: bool = trk.theme in ["garden", "map"]
+	var w := "none"
+	if Opt.on("weather"):   # indoors only the christmas table gets snow
+		if outside and randf() < 0.35: w = "rain" if randf() < 0.55 else "snow"
+		elif trk.theme == "christmas" and randf() < 0.5: w = "snow"
+	w = str(opts.get("weather", w))
+	if w != "none":
+		sky = Weather.new()
+		sky.race = self
+		sky.kind = w
+		add_child(sky)
 	once.call(Features.draw_deck_shadow, 2)
 	once.call(Features.draw_deck, 4)
 	for i in n:
@@ -150,6 +163,7 @@ func _start_ok(k: int) -> bool:
 	return trk.over.is_empty() or posmod(k + 24 - trk.over.mid, np) > 48
 
 func _start_round(from: int) -> void:
+	if sky: sky.reset()
 	if Opt.on("hazards"): haz.reset()
 	round_no += 1
 	start_i = from
@@ -391,6 +405,7 @@ func _race(dt: float) -> void:
 					_puff((cars[a].position + cars[b].position) * 0.5, 4, Color(1, 1, 0.8, 0.9), 120)
 					shake = maxf(shake, minf(hit / 60.0, 9.0))
 	_items(dt)
+	if sky: sky.step(dt)
 	if Opt.on("hazards"): haz.step(dt)
 	# Elimination: off the screen
 	var v := _view().grow(26.0)
@@ -439,6 +454,7 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 		if c.position.distance_to(p.pos) < float(p.r):
 			if p.kind == "slip": gr *= 0.22
 			else: sp *= 0.55
+	if sky and not deck: gr *= sky.grip
 	star_t[i] = maxf(0.0, star_t[i] - dt)
 	zap_t[i] = maxf(0.0, zap_t[i] - dt)
 	if star_t[i] > 0.0:
@@ -918,6 +934,7 @@ func _heart(ci: CanvasItem, p: Vector2, c: Color) -> void:
 	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-10.5, 0), p + Vector2(10.5, 0), p + Vector2(0, 11)]), c)
 
 func _draw_hud(ci: Node2D) -> void:
+	if sky: sky.overlay(ci)
 	if Opt.on("hazards"): haz.overlay(ci)
 	var w := 300.0
 	var x0 := 960.0 - (w + 16.0) * n * 0.5 + 8.0
@@ -957,7 +974,7 @@ func _draw_hud(ci: Node2D) -> void:
 		var left := ceili((2.4 if round_no == 1 else 1.5) - st_t)
 		text(ci, Vector2(960, 420), str(maxi(left, 1)), 220, Color("ffe66b"))
 		if round_no == 1:
-			text(ci, Vector2(960, 200), trk.name + (" BY NIGHT" if night else ""), 80)
+			text(ci, Vector2(960, 200), trk.name + (" BY NIGHT" if night else "") + ("" if not sky else (" IN THE RAIN" if sky.kind == "rain" else " IN THE SNOW")), 80)
 			text(ci, Vector2(960, 940), "Keep up! Falling off the screen costs a heart.", 48)
 		else:
 			text(ci, Vector2(960, 200), "ROUND %d" % round_no if jackpot == 1 else "JACKPOT ROUND: DOUBLE POINTS!", 64 if jackpot == 1 else 84, Color.WHITE if jackpot == 1 else Color("ffe66b"))

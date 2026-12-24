@@ -3,7 +3,6 @@ One upgrade = one commit. Each has a switch in the EXTRAS menu where possible (`
 Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
-3. Weather: rain, snow
 4. Drift boost
 5. More presents (giant, magnet, ghost...)
 
@@ -15,6 +14,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 12. Records: wins per colour, best streaks
 
 ## Done
+- Weather: rain with thunder, snow with tyre tracks
 - Night races: headlights, street lamps, lanterns (one race in four)
 - Car handling: small differences per body
 - Car models: ten bodies, picked in the lobby
