@@ -104,12 +104,31 @@ static func draw(ci: CanvasItem, t: Dictionary) -> void:
 			if k % 9 == 5:
 				var s := d.orthogonal()
 				ci.draw_polyline(PackedVector2Array([p[k] - d * 11 + s * 17, p[k] + d * 9, p[k] - d * 11 - s * 17]), Color(pal[0]), 8.0)
-		# sign at the entrance: no crown, please
-		var d0 := (p[3] - p[0]).normalized()
-		for side in [-1.0]:
-			var at0: Vector2 = p[2] + d0.orthogonal() * (WIDE * 0.5 + 30.0) * side
-			ci.draw_circle(at0 + Vector2(4, 6), 27.0, Color(0, 0, 0, 0.3))
-			ci.draw_circle(at0, 27.0, Color("d8262e"))
-			ci.draw_circle(at0, 20.0, Color.WHITE)
-			ci.draw_colored_polygon(PackedVector2Array([at0 + Vector2(-13, 9), at0 + Vector2(-14, -8), at0 + Vector2(-6, 0), at0 + Vector2(0, -11), at0 + Vector2(6, 0), at0 + Vector2(14, -8), at0 + Vector2(13, 9)]), Color("e0a010"))
-			ci.draw_line(at0 + Vector2(-15, -15), at0 + Vector2(15, 15), Color("d8262e"), 6.0)
+
+## Where the barrier stands: {p: middle, d: direction of the trail}
+static func gate(c: Dictionary, t: Dictionary) -> Dictionary:
+	var m: int = t.pts.size()
+	for k in range(4, 60):
+		var q := point(c, k / 96.0)
+		var near := INF
+		for s in range(-4, int(c.n) + 5): near = minf(near, q.distance_to(t.pts[posmod(int(c.i) + s, m)]))
+		if near > float(t.width) * 0.5 + 34.0: return {"p": q, "d": (point(c, (k + 1) / 96.0) - point(c, (k - 1) / 96.0)).normalized()}
+	return {"p": point(c, 0.3), "d": (point(c, 0.32) - point(c, 0.28)).normalized()}
+
+## shut: 0 = open (boom along the trail) .. 1 = across it
+static func draw_gate(ci: CanvasItem, g: Dictionary, shut: float, closing: bool, time: float) -> void:
+	var side: Vector2 = (g.d as Vector2).orthogonal()
+	var a: Vector2 = g.p + side * (WIDE * 0.5 + 16.0)
+	var b: Vector2 = g.p - side * (WIDE * 0.5 + 16.0)
+	var dir := (-side).slerp(g.d, 1.0 - shut) if shut < 1.0 else -side
+	var ln := WIDE + 34.0
+	ci.draw_line(a + Vector2(6, 10), a + dir * ln + Vector2(6, 10), Color(0, 0, 0, 0.3), 13.0)
+	ci.draw_line(a, a + dir * ln, Color("fbfbfd"), 14.0)
+	for k in 4: ci.draw_line(a + dir * (12.0 + k * 30.0), a + dir * (27.0 + k * 30.0), Color("e0272f"), 14.0)
+	for p in [a, b]:
+		ci.draw_circle(p + Vector2(4, 6), 19.0, Color(0, 0, 0, 0.3))
+		ci.draw_circle(p, 19.0, Color("23262f"))
+		var lit := not closing or fmod(time, 0.4) < 0.25
+		var col := Color("ff2b36") if closing else Color("35e06a")
+		if lit: ci.draw_circle(p, 34.0, Color(col, 0.28))
+		ci.draw_circle(p, 12.0, col if lit else col.darkened(0.6))

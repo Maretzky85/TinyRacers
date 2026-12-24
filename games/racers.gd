@@ -11,6 +11,8 @@ const Visitors = preload("res://games/visitors.gd")
 var guests = null
 const Shortcuts = preload("res://games/shortcuts.gd")
 var band: Array[float] = []     # catch-up help of each car, 0.28 = 28 % faster
+var gates: Array = []           # barrier of each shortcut {p, d, shut 0..1, closing}
+var gate_told := false
 var on_cut: Array[int] = []     # which shortcut a car is on, -1 = none
 var bot_cut: Array[int] = []    # the one a bot has decided to take
 const RULES = {"ice": "THE ROAD IS ICE!", "giant": "EVERYBODY IS HUGE!", "moon": "MOON JUMPS!", "rockets": "ROCKETS FOR EVERYONE!", "turbo": "TURBO ROUND!", "tiny": "TINY TINY RACERS!"}
@@ -137,6 +139,10 @@ func _ready() -> void:
 		l.draw.connect(func(): f.call(l, trk))
 		add_child(l)
 	once.call(Shortcuts.draw, 1)
+	for c in trk.cuts:
+		gates.append(Shortcuts.gate(c, trk).merged({"shut": 0.0, "closing": false}))
+	if not gates.is_empty(): Painter.make(self, func(ci):
+		for g in gates: Shortcuts.draw_gate(ci, g, g.shut, g.closing, clock), 2)
 	once.call(Features.draw_jumps, 1)
 	Painter.make(self, func(ci): Features.draw_sliding(ci, trk, clock), 1)
 	Painter.make(self, _draw_ground, 1)
@@ -569,6 +575,7 @@ func _race(dt: float) -> void:
 				else: _rejoin(i)
 			continue
 		_drive_car(i, dt, lead_prog)
+	_barriers(dt)
 	if Opt.on("engines"): _engines()
 	for a in n:
 		for b in range(a + 1, n):
@@ -610,6 +617,27 @@ func _race(dt: float) -> void:
 		rest.sort_custom(func(a, b): return prog[a] < prog[b] if luck or hearts[a] == hearts[b] else hearts[a] < hearts[b])
 		while rest.size() > 1: _eliminate(rest.pop_front())
 	if _alive().size() <= 1: _end_round()
+
+## Shortcuts are for catching up: the barrier drops in front of the leader and opens again behind them.
+func _barriers(dt: float) -> void:
+	var l := _leader()
+	for q in gates.size():
+		var g: Dictionary = gates[q]
+		var past := posmod(prog[l] - int(trk.cuts[q].i) + 45, np) if l >= 0 else 999
+		var want := n > 1 and past < 50 and on_cut[l] != q
+		if want and not g.closing:
+			if _view().has_point(g.p): Sfx.play("beep", -12, 0.8)
+			if not gate_told and _view().has_point(g.p):
+				gate_told = true
+				pops.append({"pos": _screen(g.p), "s": "SHORTCUT: NOT FOR THE LEADER", "col": Color("ffe66b"), "t": 0.0})
+		g.closing = want
+		g.shut = move_toward(g.shut, 1.0 if want else 0.0, 2.6 * dt)
+		if g.shut < 0.75: continue
+		var s: Vector2 = (g.d as Vector2).orthogonal() * (Shortcuts.WIDE * 0.5 + 16.0)
+		for i in n:
+			if cars[i].alive and not away[i] and fall_t[i] <= 0.0 and alt[i] <= 0.0 and cars[i].hit_static(g.p - s, g.p + s, 9.0) > 90.0:
+				Sfx.play("bump", -5, 0.9)
+				_puff(cars[i].position, 5, Color("fff4dc"), 120)
 
 func _engines() -> void:
 	var slide := 0.0
@@ -657,10 +685,7 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 			var lap := prog[i] - posmod(prog[i] - int(cut.i) + 12, np) + 12
 			prog[i] = lap + int(float(w[0]) * int(cut.n))
 			lost_t[i] = 0.0
-	if on_cut[i] >= 0:
-		if i == _leader() and n > 1:
-			sp = 0.55
-			if randf() < 0.4: _puff(c.position, 1, Color("8f7b55"), 90)
+	if on_cut[i] >= 0: pass   # as good as the road
 	elif road_d > half + 10.0:
 		sp = c.offroad
 		gr = 0.8
@@ -940,7 +965,8 @@ func _bot(i: int, dt: float) -> Dictionary:
 	for q in trk.cuts.size():
 		var cut: Dictionary = trk.cuts[q]
 		var to := posmod(int(cut.i) - prog[i], np)
-		if to == 8 and i != _leader() and randf() < 0.25: bot_cut[i] = q
+		if to == 8 and not gates[q].closing and randf() < 0.25: bot_cut[i] = q
+		if bot_cut[i] == q and gates[q].closing and on_cut[i] < 0: bot_cut[i] = -1
 		if bot_cut[i] == q:
 			var past := posmod(prog[i] - int(cut.i) + 10, np)
 			if past > int(cut.n) + 6: bot_cut[i] = -1
