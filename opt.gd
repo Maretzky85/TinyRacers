@@ -4,6 +4,7 @@ const PATH = "user://extras.cfg"
 const DEFS = [   # id, label, what it does, on by default
 	["models", "CAR MODELS", "Everybody drives the car they picked", true],
 	["handling", "CAR HANDLING", "Heavy bus, nimble mini, wild hot rod...", true],
+	["hats", "HATS", "Pick a hat in the lobby; the leader wears a crown", true],
 	["luck", "LUCKY EVENTS", "Cat, swaps, jackpots, bonus stars", true],
 	["presents", "MORE PRESENTS", "Giant car, bubble shield, grappling hook", true],
 	["engines", "ENGINE SOUNDS", "Quiet motors and squealing tyres", true],

@@ -122,6 +122,8 @@ func hit_static(a: Vector2, b: Vector2, r: float) -> float:
 		return -vn
 	return 0.0
 
+var crown := false
+
 ## Chosen in the lobby; bots get a random one. EXTRAS can switch models off.
 func model() -> int:
 	return int(Players.roster[idx].get("model", 0)) if Opt.on("models") and idx < Players.roster.size() else 0
@@ -130,7 +132,12 @@ func _draw() -> void:
 	draw_set_transform(Vector2(3, 5).rotated(-rotation))
 	CarModels.shadow(self, model())
 	draw_set_transform(Vector2.ZERO)
-	CarModels.draw(self, model(), Players.COLORS[idx], Time.get_ticks_msec() / 1000.0)
+	var now := Time.get_ticks_msec() / 1000.0
+	CarModels.draw(self, model(), Players.COLORS[idx], now)
+	draw_set_transform(Vector2(-4, 0), 0.0, Vector2.ONE * 0.72)   # small: the colour must stay visible
+	if crown and Opt.on("hats"): Hats.crown(self)
+	else: Hats.draw(self, Hats.of(idx), Players.COLORS[idx], now)
+	draw_set_transform(Vector2.ZERO)
 
 func _box(r: Rect2, c: Color, rad: int) -> void:
 	var sb := StyleBoxFlat.new()

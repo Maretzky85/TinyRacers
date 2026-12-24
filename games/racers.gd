@@ -226,6 +226,10 @@ func _start_round(from: int) -> void:
 		alt[i] = 0.0
 		valt[i] = 0.0
 		cars[i].z_index = 3
+	var lead := order.back() as int   # alone in front? Then this car wears the crown.
+	for i in n:
+		cars[i].crown = n > 1 and i == lead and score[lead] > score[order[-2]]
+		cars[i].queue_redraw()
 	out_order.clear()
 	pops.clear()
 	event = ""

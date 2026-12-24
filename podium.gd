@@ -30,6 +30,8 @@ static func draw(ci: CanvasItem, order: Array, t: float, title: String) -> void:
 			if drop >= 1.0: y -= 22.0 * absf(sin(t * 5.0 + place)) * (1.6 if place == 0 else 0.6)
 			ci.draw_set_transform(Vector2(x, y), sin(t * 4.0 + place) * 0.12 - PI * 0.5 * float(place == 0 and fmod(t, 4.0) > 3.0) * sin(fmod(t, 1.0) * PI), Vector2.ONE * (3.9 if place == 0 else 3.0))
 			CarModels.draw(ci, int(Players.roster[i].get("model", 0)) if Opt.on("models") else 0, Players.COLORS[i], t)
+			if place == 0 and Opt.on("hats"): Hats.crown(ci)
+			else: Hats.draw(ci, Hats.of(i), Players.COLORS[i], t)
 			ci.draw_set_transform(Vector2.ZERO)
 			Minigame.text(ci, Vector2(x, 948), Players.NAMES[i], 56, Players.COLORS[i])
 	if order.size() > 3 and t > 1.0:
@@ -39,6 +41,7 @@ static func draw(ci: CanvasItem, order: Array, t: float, title: String) -> void:
 		ci.draw_circle(p + Vector2(20 * sin(t), -225), 42.0, Players.COLORS[i].lightened(0.2))
 		ci.draw_set_transform(p, sin(t * 3.0) * 0.08, Vector2.ONE * 2.3)
 		CarModels.draw(ci, int(Players.roster[i].get("model", 0)) if Opt.on("models") else 0, Players.COLORS[i], t)
+		Hats.draw(ci, Hats.of(i), Players.COLORS[i], t)
 		ci.draw_set_transform(Vector2.ZERO)
 		Minigame.text(ci, Vector2(1690, 948), Players.NAMES[i], 44, Players.COLORS[i])
 	if t > 2.4:

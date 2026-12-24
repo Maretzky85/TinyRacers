@@ -5,11 +5,11 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 ## Open
 3. Shortcuts: narrow, risky side roads
 4. Events: UFO abducts the leader, police chase
-5. Hats: crown for the last winner, silly ones to pick
 6. BIG: car football, 2 v 2 with a giant ball
 
 
 ## Done
+- Ten hats, and a crown for the leader
 - Photo finish: slow motion and a snapshot when a round is won
 - Reverse tracks: one race in four runs the other way round
 - tools/to_deck.sh copies the game to the Steam Deck (never tried on a real Deck)

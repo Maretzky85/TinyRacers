@@ -8,7 +8,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() == 2: args[kv[0]] = kv[1]
-	for i in 4: Players.roster.append({"dev": "bot", "classic": false, "score": 0, "model": (i + int(args.get("model", "0"))) % CarModels.LIST.size()})
+	for i in 4: Players.roster.append({"dev": "bot", "classic": false, "score": 0, "hat": (i + int(args.get("hat", "0"))) % Hats.LIST.size(), "model": (i + int(args.get("model", "0"))) % CarModels.LIST.size()})
 	for k in str(args.get("off", "")).split(",", false): Opt.values[k] = false
 	for k in str(args.get("on", "")).split(",", false): Opt.values[k] = true
 	if args.has("alloff"):
