@@ -67,6 +67,10 @@ var falling: Array = []         # presents on their way down {pos, t}
 var jackpot := 1                # this round's points are multiplied by this
 var bonus: Array = []           # [{who, text}] at the end of the match
 const EVENTS = {"cat": "WATCH OUT, LEADER: CAT!", "shuffle": "EVERYBODY SWAPS PLACES!", "gifts": "PRESENTS FOR EVERYONE!", "last": "LUCKY STAR FOR THE LAST!", "turbo": "TURBO TIME!", "santa": "HO HO HO! CATCH THE PRESENTS!"}
+const ITEMS = {"boost": ["TURBO", "A burst of speed"], "rocket": ["ROCKET", "Hits the next car ahead"], "oil": ["OIL", "Drops a slippery patch behind you"],
+	"star": ["STAR", "Fast, and nothing can stop you"], "zap": ["LIGHTNING", "Slows everybody ahead"], "swap": ["SWAP", "Change places with the leader"],
+	"giant": ["GIANT", "Grow and flatten the others"], "bubble": ["BUBBLE", "Blocks the next hit"], "hook": ["HOOK", "Pulls you to the next car ahead"]}
+var name_t: Array[float] = []   # shows the present's name
 const BONUS = {"falls": "MOST FALLS", "hits": "UNLUCKIEST DRIVER", "air": "LONGEST FLIGHT", "gifts": "PRESENT HUNTER", "bumps": "BUMPER CAR"}
 var alt: Array[float] = []      # height above the road (jumps)
 var valt: Array[float] = []
@@ -146,7 +150,7 @@ func _ready() -> void:
 		prog.append(0); item.append(""); fall_t.append(0.0); stuck_t.append(0.0); lost_t.append(0.0)
 		bot_off.append(0.0); bot_skill.append(0.9); bot_item_t.append(1.0); score.append(0); gained.append(0)
 		hearts.append(HEARTS); away.append(false); back_t.append(0.0); alt.append(0.0); valt.append(0.0); star_t.append(0.0); zap_t.append(0.0)
-		drift_t.append(0.0); honk_t.append(0.0); big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
+		name_t.append(0.0); drift_t.append(0.0); honk_t.append(0.0); big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
 		charm.append(bool(Players.roster[i].get("charm", false)))
 		stats.append({"falls": 0.0, "hits": 0.0, "air": 0.0, "gifts": 0.0, "bumps": 0.0})
 	Painter.make(self, _draw_fx, 7)
@@ -878,6 +882,7 @@ func _give_item(i: int) -> void:
 		if x <= 0.0:
 			item[i] = k
 			break
+	if ITEMS.has(item[i]): name_t[i] = 1.3
 	if item[i] == "dud":   # an empty box
 		item[i] = ""
 		pops.append({"pos": _screen(cars[i].position), "s": "EMPTY BOX!", "col": Color.WHITE, "t": 0.6})
@@ -1109,6 +1114,8 @@ func _draw_fx(ci: Node2D) -> void:
 		if item[i] != "":
 			ci.draw_circle(c.position + Vector2(0, -52), 21, Color(1, 1, 1, 0.92))
 			draw_item(ci, item[i], c.position + Vector2(0, -52), 1.0)
+			name_t[i] -= get_process_delta_time()
+			if name_t[i] > 0.0 and Opt.on("names"): text(ci, c.position + Vector2(0, -92), ITEMS[item[i]][0], 28, Color("ffe66b"))
 		if charm[i]: _clover(ci, c.position + Vector2(-30, -30), 1.0)
 		if teams: ci.draw_arc(c.position, 34.0, 0, TAU, 28, Color(TEAM_COL[TEAM[i]], 0.85), 4.0)
 		if honk_t[i] > 0.0:

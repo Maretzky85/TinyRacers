@@ -333,9 +333,20 @@ func _draw_ui(ci: Node2D) -> void:
 		"play":
 			if paused:
 				ci.draw_rect(Rect2(0, 0, 1920, 1080), Color(0, 0, 0, 0.65))
-				Minigame.text(ci, Vector2(960, 420), "PAUSED", 150)
-				Minigame.text(ci, Vector2(960, 600), "A / Enter: continue", 52)
-				Minigame.text(ci, Vector2(960, 680), "B / Backspace: quit to menu", 52, Color("ff9a9a"))
+				var top := 420.0
+				if game_id == "racers":
+					top = 130.0
+					var k := 0
+					for id: String in game.ITEMS:
+						var p := Vector2(250 + (k % 3) * 510, 520 + (k / 3) * 125)
+						ci.draw_circle(p, 40.0, Color(1, 1, 1, 0.94))
+						game.draw_item(ci, id, p, 1.8)
+						ci.draw_string(ThemeDB.fallback_font, p + Vector2(56, -4), game.ITEMS[id][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color("ffe66b"))
+						ci.draw_string(ThemeDB.fallback_font, p + Vector2(56, 28), game.ITEMS[id][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+						k += 1
+				Minigame.text(ci, Vector2(960, top), "PAUSED", 130)
+				Minigame.text(ci, Vector2(960, top + 130), "A / Enter: continue", 46)
+				Minigame.text(ci, Vector2(960, top + 190), "B / Backspace: quit to menu", 46, Color("ff9a9a"))
 
 func _draw_lobby(ci: Node2D) -> void:
 	_backdrop(ci)
