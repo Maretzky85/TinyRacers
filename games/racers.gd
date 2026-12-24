@@ -1315,7 +1315,7 @@ func _draw_ground(ci: Node2D) -> void:
 	for i in n:
 		if cars[i].alive and alt[i] > 0.0:
 			var a := alt[i]
-			ci.draw_set_transform(cars[i].position + Vector2(a * 0.35, a * 0.7), cars[i].heading)
+			ci.draw_set_transform(cars[i].position + Vector2(a * 0.35, a * 0.7), cars[i].heading, Vector2.ONE * size[i])
 			ci.draw_rect(Rect2(-27, -15, 54, 30), Color(0, 0, 0, 0.35))
 			ci.draw_set_transform(Vector2.ZERO)
 	for o in oils:
@@ -1488,7 +1488,7 @@ func _draw_hud(ci: Node2D) -> void:
 		text(ci, Vector2(960, 420), str(maxi(left, 1)), 220, Color("ffe66b"))
 		if round_no == 1:
 			text(ci, Vector2(960, 200), trk.name + (" REVERSED" if backwards else "") + (" BY NIGHT" if night else "") + ("" if not sky else (" IN THE RAIN" if sky.kind == "rain" else " IN THE SNOW")), 80)
-			text(ci, Vector2(960, 940), "Keep up! Falling off the screen costs a heart.", 48)
+			if not trial: text(ci, Vector2(960, 940), "Keep up! Falling off the screen costs a heart.", 48)
 		else:
 			if rule != "": text(ci, Vector2(960, 640), RULES[rule], 100, Color("ff9ad8"))
 			text(ci, Vector2(960, 200), "ROUND %d" % round_no if jackpot == 1 else "JACKPOT ROUND: DOUBLE POINTS!", 64 if jackpot == 1 else 84, Color.WHITE if jackpot == 1 else Color("ffe66b"))
