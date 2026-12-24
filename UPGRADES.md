@@ -4,11 +4,11 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
 3. Shortcuts: narrow, risky side roads
-4. Events: UFO abducts the leader, police chase
 6. BIG: car football, 2 v 2 with a giant ball
 
 
 ## Done
+- UFO and police events, both after the leader
 - Ten hats, and a crown for the leader
 - Photo finish: slow motion and a snapshot when a round is won
 - Reverse tracks: one race in four runs the other way round

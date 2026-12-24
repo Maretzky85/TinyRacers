@@ -7,6 +7,8 @@ const TrackArt = preload("res://games/track_art.gd")
 const Nature = preload("res://games/nature.gd")
 const Night = preload("res://games/night.gd")
 const Weather = preload("res://games/weather.gd")
+const Visitors = preload("res://games/visitors.gd")
+var guests = null
 const Bees = preload("res://games/bees.gd")
 var bees = null
 const Hazards = preload("res://games/hazards.gd")
@@ -71,7 +73,7 @@ var sleigh := {}                # {t, k0}: flies along the road from sample k0
 var falling: Array = []         # presents on their way down {pos, t}
 var jackpot := 1                # this round's points are multiplied by this
 var bonus: Array = []           # [{who, text}] at the end of the match
-const EVENTS = {"cat": "WATCH OUT, LEADER: CAT!", "shuffle": "EVERYBODY SWAPS PLACES!", "gifts": "PRESENTS FOR EVERYONE!", "last": "LUCKY STAR FOR THE LAST!", "turbo": "TURBO TIME!", "santa": "HO HO HO! CATCH THE PRESENTS!"}
+const EVENTS = {"cat": "WATCH OUT, LEADER: CAT!", "shuffle": "EVERYBODY SWAPS PLACES!", "gifts": "PRESENTS FOR EVERYONE!", "last": "LUCKY STAR FOR THE LAST!", "turbo": "TURBO TIME!", "santa": "HO HO HO! CATCH THE PRESENTS!", "ufo": "LEADER: DODGE THE BEAM!", "police": "POLICE! THEY WANT THE LEADER!"}
 const ITEMS = {"boost": ["TURBO", "A burst of speed"], "rocket": ["ROCKET", "Hits the next car ahead"], "oil": ["OIL", "Drops a slippery patch behind you"],
 	"star": ["STAR", "Fast, and nothing can stop you"], "zap": ["LIGHTNING", "Slows everybody ahead"], "swap": ["SWAP", "Change places with the leader"],
 	"giant": ["GIANT", "Grow and flatten the others"], "bubble": ["BUBBLE", "Blocks the next hit"], "hook": ["HOOK", "Pulls you to the next car ahead"]}
@@ -141,6 +143,10 @@ func _ready() -> void:
 		sky.race = self
 		sky.kind = w
 		add_child(sky)
+	if Opt.on("visitors"):
+		guests = Visitors.new()
+		guests.race = self
+		add_child(guests)
 	if Opt.on("bees"):
 		bees = Bees.new()
 		bees.race = self
@@ -197,6 +203,7 @@ func _start_ok(k: int) -> bool:
 func _start_round(from: int) -> void:
 	if sky: sky.reset()
 	if bees: bees.reset()
+	if guests: guests.reset()
 	if Opt.on("hazards"): haz.reset()
 	round_no += 1
 	start_i = from
@@ -349,7 +356,7 @@ func _events(dt: float) -> void:
 		if before > 0.0 and event_t <= 0.0: _do_event()
 		if event_t < -1.2: event = ""
 	elif st_t > next_event and _alive().size() > 1:
-		event = EVENTS.keys().filter(func(e): return e != "santa" or Opt.on("santa")).pick_random()
+		event = EVENTS.keys().filter(func(e): return (e != "santa" or Opt.on("santa")) and (guests or not e in ["ufo", "police"])).pick_random()
 		event = str(opts.get("event", event))   # tools/demo.gd
 		event_t = 1.3
 		next_event = st_t + randf_range(7.0, 10.0)
@@ -447,6 +454,8 @@ func _do_event() -> void:
 				if item[i] == "": _give_item(i)
 		"last":
 			_star(up[-1])
+		"ufo", "police":
+			if guests: guests.start(event)
 		"santa":
 			sleigh = {"t": 0.0, "k0": prog[up[0]] + 6}
 			Sfx.play("win", -8, 1.3)
@@ -557,6 +566,7 @@ func _race(dt: float) -> void:
 	_items(dt)
 	if sky: sky.step(dt)
 	if bees: bees.step(dt)
+	if guests: guests.step(dt)
 	if Opt.on("hazards"): haz.step(dt)
 	# Elimination: off the screen
 	var v := _view().grow(26.0)
