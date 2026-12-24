@@ -7,6 +7,8 @@ const TrackArt = preload("res://games/track_art.gd")
 const Nature = preload("res://games/nature.gd")
 const Night = preload("res://games/night.gd")
 const Weather = preload("res://games/weather.gd")
+const Bees = preload("res://games/bees.gd")
+var bees = null
 const Hazards = preload("res://games/hazards.gd")
 var haz: Node2D                 # trams, sprinkler, enlarger flash...
 const PTS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
@@ -120,6 +122,10 @@ func _ready() -> void:
 		sky.race = self
 		sky.kind = w
 		add_child(sky)
+	if Opt.on("bees"):
+		bees = Bees.new()
+		bees.race = self
+		add_child(bees)
 	once.call(Features.draw_deck_shadow, 2)
 	once.call(Features.draw_deck, 4)
 	for i in n:
@@ -171,6 +177,7 @@ func _start_ok(k: int) -> bool:
 
 func _start_round(from: int) -> void:
 	if sky: sky.reset()
+	if bees: bees.reset()
 	if Opt.on("hazards"): haz.reset()
 	round_no += 1
 	start_i = from
@@ -426,6 +433,7 @@ func _race(dt: float) -> void:
 					shake = maxf(shake, minf(hit / 60.0, 9.0))
 	_items(dt)
 	if sky: sky.step(dt)
+	if bees: bees.step(dt)
 	if Opt.on("hazards"): haz.step(dt)
 	# Elimination: off the screen
 	var v := _view().grow(26.0)
@@ -881,6 +889,7 @@ func _eliminate(i: int) -> void:
 	cars[i].visible = false
 	out_order.append(i)
 	var v := _view()
+	if bees: bees.join(i, cars[i].position.clamp(v.position, v.end))
 	_puff(cars[i].position.clamp(v.position, v.end), 22, Players.COLORS[i], 420)
 	Sfx.play("pop")
 	shake = maxf(shake, 8.0)

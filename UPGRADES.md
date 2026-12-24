@@ -10,6 +10,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 12. Records: wins per colour, best streaks
 
 ## Done
+- Bees: players who are out fly on and drop honey
 - Horn; drift boost (off by default, because it helps the best driver)
 - Engine and tyre sounds (nobody has listened yet)
 - BIG: Grand Prix of 3, 5 or 7 races; the last player picks the next track; podium with trophy
