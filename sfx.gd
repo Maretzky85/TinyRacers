@@ -21,6 +21,7 @@ func _ready() -> void:
 		if l is Array: songs = l.filter(func(s): return ResourceLoader.exists("res://music/%s.ogg" % s.id))
 	for i in 14:
 		var p := AudioStreamPlayer.new()
+		p.bus = "Effects"
 		add_child(p)
 		pool.append(p)
 	for i in 5:   # four engines and one for the tyres
@@ -32,11 +33,13 @@ func _ready() -> void:
 			s.loop_end = int(s.get_length() * s.mix_rate)
 			p.stream = s
 		p.volume_db = -60.0
+		p.bus = "Effects"
 		add_child(p)
 		engines.append(p)
 		engine_age.append(9.0)
 	music = AudioStreamPlayer.new()
 	music.volume_db = -13
+	music.bus = "Music"
 	add_child(music)
 
 ## Call every tick while the car runs; it falls silent by itself when the calls stop (pause, menu, game over).

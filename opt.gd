@@ -24,6 +24,7 @@ const DEFS = [   # id, label, what it does, on by default
 ]
 var values := {}
 var save := true
+var volume := {"Music": 8, "Effects": 8}   # 0 (silent) to 10; 8 is the normal mix
 var wins := {}             # colour name: matches won by a human
 
 func _ready() -> void:
@@ -36,6 +37,12 @@ func _ready() -> void:
 	var c := ConfigFile.new()
 	if save and c.load(PATH) == OK:
 		for d in DEFS: values[d[0]] = bool(c.get_value("extras", d[0], d[3]))
+		for k in volume: volume[k] = clampi(int(c.get_value("volume", k, 8)), 0, 10)
+	for k: String in volume:
+		if AudioServer.get_bus_index(k) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, k)
+		_apply(k)
 
 func add_win(who: String) -> void:
 	if not save: return
@@ -52,7 +59,21 @@ func on(id: String) -> bool:
 
 func toggle(id: String) -> void:
 	values[id] = not on(id)
+	_write()
+
+func set_volume(k: String, d: int) -> void:
+	volume[k] = clampi(volume[k] + d, 0, 10)
+	_apply(k)
+	_write()
+
+func _apply(k: String) -> void:
+	var b := AudioServer.get_bus_index(k)
+	AudioServer.set_bus_mute(b, volume[k] == 0)
+	AudioServer.set_bus_volume_db(b, linear_to_db(maxf(volume[k], 0.1) / 8.0))
+
+func _write() -> void:
 	if not save: return
 	var c := ConfigFile.new()
 	for k in values: c.set_value("extras", k, values[k])
+	for k in volume: c.set_value("volume", k, volume[k])
 	c.save(PATH)

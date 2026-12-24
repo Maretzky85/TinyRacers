@@ -62,6 +62,12 @@ func _physics_process(dt: float) -> void:
 		"build": pass   # games/builder.gd runs itself
 		"play":
 			if paused:
+				for dev in Players.st:
+					var s: Dictionary = Players.st[dev]
+					if s.nx_just != 0: Opt.set_volume("Music", int(s.nx_just))
+					if s.ny_just != 0:
+						Opt.set_volume("Effects", -int(s.ny_just))
+						Sfx.play("pick")
 				if Players.any_just("back"):
 					_set_pause(false)
 					_to_menu()
@@ -344,6 +350,12 @@ func _draw_ui(ci: Node2D) -> void:
 						ci.draw_string(ThemeDB.fallback_font, p + Vector2(56, -4), game.ITEMS[id][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color("ffe66b"))
 						ci.draw_string(ThemeDB.fallback_font, p + Vector2(56, 28), game.ITEMS[id][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
 						k += 1
+				var bar := 960.0 if game_id == "racers" else 800.0
+				for q in 2:
+					var id: String = ["Music", "Effects"][q]
+					var x := 330 + q * 690
+					Minigame.text(ci, Vector2(x + 90, bar), ["MUSIC  < >", "EFFECTS  ^ v"][q], 32, Color("c9d4ff"))
+					for v in 10: ci.draw_rect(Rect2(x + 220 + v * 34, bar - 8 - v * 2.4, 26, 22 + v * 2.4), Color("7dffa0") if v < Opt.volume[id] else Color(1, 1, 1, 0.18))
 				Minigame.text(ci, Vector2(960, top), "PAUSED", 130)
 				Minigame.text(ci, Vector2(960, top + 130), "A / Enter: continue", 46)
 				Minigame.text(ci, Vector2(960, top + 190), "B / Backspace: quit to menu", 46, Color("ff9a9a"))
