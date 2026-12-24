@@ -3,11 +3,11 @@ One upgrade = one commit. Each has a switch in the EXTRAS menu where possible (`
 Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
-4. Delete own tracks from the menu
 5. Script that copies the game to the Steam Deck
 
 
 ## Done
+- Remove an own track from the menu (moved to tracks/removed); tidier menus
 - Lighter graphics mode and frame counter (both off by default)
 - Music and effects volume on the pause screen
 - Present names and a guide on the pause screen

@@ -99,13 +99,28 @@ static func defs() -> Array:
 					_all.append(_road_def(j, _all.size()))
 		for f in own_files():
 			var j = JSON.parse_string(FileAccess.get_file_as_string(f))
-			if j is Dictionary and j.has("cp") and j.has("theme") and (j.cp as Array).size() > 8: _all.append(_own_def(j))
+			if j is Dictionary and j.has("cp") and j.has("theme") and (j.cp as Array).size() > 8:
+				_all.append(_own_def(j))
+				_all[-1].file = f
 	return _all
 
 ## Tracks the players drove themselves (games/builder.gd), oldest first.
 static func own_files() -> Array:
 	if not DirAccess.dir_exists_absolute("user://tracks"): return []
 	return Array(DirAccess.get_files_at("user://tracks")).filter(func(f): return f.ends_with(".json")).map(func(f): return "user://tracks/" + f)
+
+## File of an own track, "" for every other track.
+static func own_file(i: int) -> String:
+	return defs()[i].get("file", "") if i >= 0 and i < defs().size() else ""
+
+## Not deleted for real: the file moves to user://tracks/removed.
+static func remove_own(i: int) -> bool:
+	var f := own_file(i)
+	if f == "": return false
+	DirAccess.make_dir_recursive_absolute("user://tracks/removed")
+	var ok := DirAccess.rename_absolute(f, "user://tracks/removed/%d-%s" % [int(Time.get_unix_time_from_system()), f.get_file()]) == OK
+	if ok: reload()
+	return ok
 
 ## Look again after a track was added or removed.
 static func reload() -> void:

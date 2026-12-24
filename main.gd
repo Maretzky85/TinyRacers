@@ -16,6 +16,7 @@ var total := 4              # players including bots
 var entries: Array = []     # menu ids
 var sel := 0
 var track_sel := 0
+var ask_remove := false     # own track: the button must be pressed twice
 var mix_sel := 0
 var game: Minigame
 var game_id := ""
@@ -166,7 +167,15 @@ func _menu() -> void:
 			if entries[sel] == "mix": mix_sel = posmod(mix_sel + int(s.nx_just), MIXES.size())
 			if entries[sel] == "music": Sfx.juke_step(int(s.nx_just))
 			Sfx.play("bump", -8)
+		if s.nx_just != 0 or s.ny_just != 0: ask_remove = false
+		if s.start_just and entries[sel] == "racers" and Tracks.own_file(track_sel - 1) != "":
+			if ask_remove and Tracks.remove_own(track_sel - 1):
+				TRACKS = ["RANDOM"] + Tracks.names()
+				track_sel = 0
+				Sfx.play("splat")
+			ask_remove = not ask_remove and track_sel > 0
 		if s.back_just:
+			ask_remove = false
 			for q in joined: q.ready = false
 			_go("lobby")
 			return
@@ -201,7 +210,7 @@ func _track_built(path: String) -> void:
 	gp = false
 	_launch("racers", {"track": track_sel - 1})
 
-const EXTRA_COLS = 2
+const EXTRA_COLS = 3
 var extra_sel := 0
 
 func _extras() -> void:
@@ -445,9 +454,12 @@ func _draw_menu(ci: Node2D) -> void:
 				sub = GAMES[id][1]
 		if sub == "": Minigame.text(ci, r.get_center(), ttl, 46)
 		else:
-			Minigame.text(ci, r.get_center() + Vector2(0, -20), ttl, 46)
-			Minigame.text(ci, r.get_center() + Vector2(0, 30), sub, 28, Color("ffeeb0"))
-	Minigame.text(ci, Vector2(960, 1040), "A / Enter: play      B / Backspace: players", 30, Color("c9d4ff"))
+			Minigame.text(ci, r.get_center() + Vector2(-300, 0), ttl, 38)
+			Minigame.text(ci, r.get_center() + Vector2(270, 0), sub, 27, Color("ffeeb0"))
+	if entries[sel] == "racers" and Tracks.own_file(track_sel - 1) != "":
+		Minigame.text(ci, Vector2(960, 1040), "Press Start / Esc again to remove %s" % TRACKS[track_sel] if ask_remove else "A / Enter: play      B / Backspace: players      Start / Esc: remove this track", 30, Color("ff9a9a") if ask_remove else Color("c9d4ff"))
+	else:
+		Minigame.text(ci, Vector2(960, 1040), "A / Enter: play      B / Backspace: players", 30, Color("c9d4ff"))
 
 func _draw_offer(ci: Node2D) -> void:
 	Minigame.text(ci, Vector2(960, 755), "%s PICKS THE NEXT TRACK%s" % [Players.NAMES[gp_who], "  (DOUBLE POINTS!)" if mix_pos + 1 == mix.size() - 1 else ""], 46, Players.COLORS[gp_who])
@@ -470,18 +482,18 @@ func _draw_extras(ci: Node2D) -> void:
 	_backdrop(ci)
 	Minigame.text(ci, Vector2(960, 95), "EXTRAS", 90, Color("ffe66b"))
 	var rows := ceili(Opt.DEFS.size() / float(EXTRA_COLS))
-	var h := minf(118.0, 830.0 / rows)
+	var h := minf(112.0, 730.0 / rows)
 	for k in Opt.DEFS.size():
 		var d: Array = Opt.DEFS[k]
 		var on: bool = Opt.on(d[0])
 		var here := k == extra_sel
-		var r := Rect2(90 + (k % EXTRA_COLS) * 880, 175 + (k / EXTRA_COLS) * h, 860, h - 14)
+		var r := Rect2(75 + (k % EXTRA_COLS) * 595, 180 + (k / EXTRA_COLS) * h, 580, h - 14)
 		_panel(ci, r, Color("ff5fa2") if here else Color(1, 1, 1, 0.07), Color.WHITE if here else Color(1, 1, 1, 0.15), 5 if here else 2)
 		var y := r.get_center().y
-		Minigame.text(ci, Vector2(r.position.x + 370, y - 17), d[1], 38, Color.WHITE if on else Color(1, 1, 1, 0.85 if here else 0.55))
-		Minigame.text(ci, Vector2(r.position.x + 370, y + 24), d[2], 24, Color("ffeeb0") if on else Color(1, 1, 1, 0.8 if here else 0.4))
-		_panel(ci, Rect2(r.end.x - 130, y - 26, 104, 52), Color("2fae5d") if on else Color("4a4668"), Color.WHITE, 3)
-		Minigame.text(ci, Vector2(r.end.x - 78, y), "ON" if on else "OFF", 30)
+		Minigame.text(ci, Vector2(r.position.x + 225, y), d[1], 34, Color.WHITE if on else Color(1, 1, 1, 0.9 if here else 0.55))
+		_panel(ci, Rect2(r.end.x - 122, y - 25, 104, 50), Color("2fae5d") if on else Color("4a4668"), Color.WHITE, 3)
+		Minigame.text(ci, Vector2(r.end.x - 70, y), "ON" if on else "OFF", 30)
+	Minigame.text(ci, Vector2(960, 965), Opt.DEFS[extra_sel][2], 42, Color("ffeeb0"))
 	Minigame.text(ci, Vector2(960, 1040), "A / Enter: on or off      B / Backspace: back", 30, Color("c9d4ff"))
 
 func _draw_result(ci: Node2D) -> void:
