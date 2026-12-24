@@ -15,7 +15,7 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	_rng.seed = 5
 	grip = 0.72 if kind == "rain" else 0.62
-	for i in 130 if kind == "rain" else 110:
+	for i in (130 if kind == "rain" else 110) / (3 if Opt.on("light") else 1):
 		drops.append({"p": Vector2(_rng.randf_range(0, 1920), _rng.randf_range(0, 1080)), "z": _rng.randf_range(0.5, 1.0)})
 	Painter.make(self, _draw_ground, 1)
 

@@ -3,12 +3,12 @@ One upgrade = one commit. Each has a switch in the EXTRAS menu where possible (`
 Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
-3. Frame counter and a lighter graphics mode for the Steam Deck
 4. Delete own tracks from the menu
 5. Script that copies the game to the Steam Deck
 
 
 ## Done
+- Lighter graphics mode and frame counter (both off by default)
 - Music and effects volume on the pause screen
 - Present names and a guide on the pause screen
 - Two themes: BATHROOM and POOL TABLE, also for own tracks

@@ -158,7 +158,7 @@ func _ready() -> void:
 		var side := _dir(k).orthogonal()
 		for o in [-0.27, 0.0, 0.27]:
 			boxes.append({"pos": pts[k] + side * o * float(trk.width), "t": 0.0})
-	night = trk.theme != "darkroom" and str(opts.get("night", 1 if Opt.on("night") and randf() < 0.25 else 0)) == "1"
+	night = trk.theme != "darkroom" and not Opt.on("light") and str(opts.get("night", 1 if Opt.on("night") and randf() < 0.25 else 0)) == "1"
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
