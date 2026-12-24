@@ -2,6 +2,12 @@ class_name CarModels
 ## Toy car bodies, seen from above, nose to the right (+x), about 58 x 32 px. draw() works in the caller's transform.
 const LIST = [["racer", "RACER"], ["galant", "GALANT VR-4"], ["mini", "MINI"], ["hotrod", "HOT ROD"], ["pickup", "PICKUP"],
 	["bus", "BUS"], ["tractor", "TRACTOR"], ["duck", "RUBBER DUCK"], ["cheese", "CHEESE"], ["ufo", "UFO"]]
+## Small differences only, so any car can win: top speed, acceleration, grip, steering, weight, one word for the lobby.
+const FEEL = {"racer": [1.0, 1.0, 1.0, 1.0, 1.0, "balanced"], "galant": [1.02, 1.0, 1.12, 0.98, 1.1, "grippy"],
+	"mini": [0.98, 1.12, 1.08, 1.1, 0.8, "nimble"], "hotrod": [1.05, 1.15, 0.78, 1.0, 1.0, "wild"],
+	"pickup": [1.0, 0.95, 0.92, 0.98, 1.3, "sturdy"], "bus": [1.0, 0.82, 1.05, 0.93, 1.8, "heavy"],
+	"tractor": [0.97, 1.05, 1.2, 1.0, 1.5, "off-road"], "duck": [0.99, 1.0, 0.85, 1.08, 0.75, "slippery"],
+	"cheese": [1.01, 1.05, 0.95, 1.04, 0.85, "crumbly"], "ufo": [1.02, 1.0, 0.7, 1.15, 0.8, "floaty"]}
 const GLASS = Color("20283a")
 const TYRE = Color("1c1c22")
 const LAMP = Color("fff6c8")

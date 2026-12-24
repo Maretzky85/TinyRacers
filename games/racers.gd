@@ -103,6 +103,8 @@ func _ready() -> void:
 	once.call(Features.draw_deck, 4)
 	for i in n:
 		var c := Car.new()
+		c.idx = i
+		c.feel()
 		c.z_index = 3
 		add_child(c)
 		cars.append(c)
@@ -422,7 +424,7 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	var sp := 1.0
 	var gr := 1.0
 	if road_d > half + 10.0:
-		sp = 0.6
+		sp = c.offroad
 		gr = 0.8
 		if c.vel.length() > 200.0 and randf() < 0.25:
 			_puff(c.position, 1, Color(0.9, 0.85, 0.75, 0.6), 40)

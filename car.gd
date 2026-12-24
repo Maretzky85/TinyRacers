@@ -14,6 +14,8 @@ var accel := 900.0
 var grip := 5.0
 var turn_rate := 3.9
 var spin_vis := 0.0
+var mass := 1.0
+var offroad := 0.6      # speed left on grass
 
 func setup(i: int, pos: Vector2, h: float) -> void:
 	idx = i
@@ -28,6 +30,18 @@ func setup(i: int, pos: Vector2, h: float) -> void:
 	visible = true
 	scale = Vector2.ONE
 	queue_redraw()
+
+## Racers only: sumo and bomb tag set their own numbers.
+func feel() -> void:
+	if not Opt.on("handling") or not Opt.on("models"): return
+	var id: String = CarModels.LIST[model()][0]
+	var f: Array = CarModels.FEEL[id]
+	max_speed = 640.0 * f[0]
+	accel = 900.0 * f[1]
+	grip = 5.0 * f[2]
+	turn_rate = 3.9 * f[3]
+	mass = f[4]
+	offroad = 0.78 if id == "tractor" else 0.6
 
 func spin(t := 1.0) -> bool:
 	if immune_t > 0.0 or not alive:
@@ -88,8 +102,9 @@ static func collide(a: Car, b: Car, bounce := 0.9) -> float:
 	if rel <= 0.0:
 		return 0.0
 	var j := rel * (1.0 + bounce) * 0.5
-	a.vel -= n * j
-	b.vel += n * j
+	var share := 2.0 / (a.mass + b.mass)   # the lighter car flies further
+	a.vel -= n * j * b.mass * share
+	b.vel += n * j * a.mass * share
 	return rel
 
 ## Bounce off a static capsule (a==b for a circle). Returns impact speed.

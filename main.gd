@@ -276,7 +276,7 @@ func _draw_lobby(ci: Node2D) -> void:
 			_panel(ci, r, col.darkened(0.65), col, 12 if j.ready else 5)
 			_toy(ci, Vector2(c.x, 438), 2.7, col, -0.25 + 0.06 * sin(t * 4.0 + i), j.model)
 			Minigame.text(ci, Vector2(c.x, 520), Players.dev_name(j.dev), 30, Color("c9d4ff"))
-			var rows := [Players.NAMES[i], CarModels.LIST[j.model][1], "PRO: steer + gas" if j.classic else ("LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
+			var rows := [Players.NAMES[i], CarModels.LIST[j.model][1] + ("  (%s)" % CarModels.FEEL[CarModels.LIST[j.model][0]][5] if Opt.on("handling") and int(j.row) == 1 else ""), "PRO: steer + gas" if j.classic else ("LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
 			for q in 4:
 				var on: bool = int(j.row) == q and not j.ready
 				var y := 572.0 + q * 50

@@ -7,7 +7,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 3. Weather: rain, snow
 4. Drift boost
 5. More presents (giant, magnet, ghost...)
-6. Car personalities (light/heavy handling per model)
+
 7. Engine and tyre sounds
 8. New tracks and themes (bathroom, kitchen, pool table)
 9. Trophy ceremony with podium
@@ -16,4 +16,5 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 12. Records: wins per colour, best streaks
 
 ## Done
+- Car handling: small differences per body
 - Car models: ten bodies, picked in the lobby
