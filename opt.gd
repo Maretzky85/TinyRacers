@@ -10,6 +10,7 @@ const DEFS = [   # id, label, what it does, on by default
 	["horn", "HORN", "Honk when you have no present to use", true],
 	["drift", "DRIFT BOOST", "For good drivers: a long slide gives a little turbo", false],
 	["bees", "BEES", "Out of the round? Fly on and drop honey", true],
+	["teams", "TEAMS 2 v 2", "First and last car against the two in between", false],
 	["vote", "LAST PICKS THE TRACK", "Grand Prix: the last player chooses what comes next", true],
 	["podium", "PODIUM", "Trophy, fireworks and confetti at the end", true],
 	["relay", "BUILD TOGETHER", "Own track: the wheel goes round every 7 seconds", true],

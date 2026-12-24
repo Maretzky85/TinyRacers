@@ -40,6 +40,10 @@ var back_t: Array[float] = []   # just returned: show the name
 var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
+var teams := false              # players 0 + 3 against 1 + 2
+const TEAM = [0, 1, 1, 0]
+const TEAM_COL = [Color("ffe66b"), Color("c38bff")]
+const TEAM_NAME = ["TEAM SUN", "TEAM MOON"]
 var drift_t: Array[float] = []  # how long the current slide has lasted
 var honk_t: Array[float] = []   # counts down after a honk
 var big_t: Array[float] = []    # giant
@@ -90,6 +94,8 @@ func _ready() -> void:
 	target = int(str(opts.get("target", 9)))
 	rounds = int(str(opts.get("rounds", 0)))
 	luck = str(opts.get("luck", 1)) != "0" and Opt.on("luck")
+	teams = n == 4 and Opt.on("teams")
+	if teams and not opts.has("target"): target = 15   # points of two players together
 	pts = trk.pts
 	np = pts.size()
 	var art = TrackArt.new()
@@ -258,11 +264,33 @@ func _physics_process(dt: float) -> void:
 			if st_t > 1.2 + 1.7 * bonus.size(): finish(_final_order())
 	_move_cam(dt)
 
-func _after_round() -> void:
+func _mates(a: int, b: int) -> bool:
+	return teams and TEAM[a] == TEAM[b]
+
+func _team_score(k: int) -> int:
+	var s := 0
+	for i in n:
+		if TEAM[i] == k: s += score[i]
+	return s
+
+## Best first. With teams both winners come before both losers.
+func _ranked() -> Array:
 	var order := range(n)
-	order.sort_custom(func(a, b): return score[a] > score[b] if score[a] != score[b] else a == last_winner)
+	var side := [0, 0]
+	if teams: side = [_team_score(0), _team_score(1)]
+	var best := 0 if side[0] > side[1] or side[0] == side[1] and TEAM[last_winner % 4] == 0 else 1
+	order.sort_custom(func(a, b):
+		if teams and TEAM[a] != TEAM[b]: return TEAM[a] == best
+		return score[a] > score[b] if score[a] != score[b] else (a == last_winner if (a == last_winner) != (b == last_winner) else a < b))
+	return order
+
+func _after_round() -> void:
+	var order := _ranked()
 	var top: int = score[order[0]]
 	var tied := n > 1 and score[order[1]] == top
+	if teams:
+		top = maxi(_team_score(0), _team_score(1))
+		tied = _team_score(0) == _team_score(1)
 	if (rounds > 0 and round_no >= rounds) or (rounds == 0 and top >= target and not tied) or round_no >= 25:
 		if luck and rounds == 0 and n > 1: _bonus_stars()
 		else: finish(order)
@@ -270,9 +298,7 @@ func _after_round() -> void:
 		_start_round(posmod(prog[last_winner], np))
 
 func _final_order() -> Array:
-	var order := range(n)
-	order.sort_custom(func(a, b): return score[a] > score[b] if score[a] != score[b] else hearts[a] + randf() * 0.01 > hearts[b])
-	return order
+	return _ranked()
 
 ## Mario Party style: two surprise awards, worth 3 points each.
 func _bonus_stars() -> void:
@@ -884,7 +910,7 @@ func _use_item(i: int) -> void:
 			else: c.boost_t = 0.8
 		"zap":
 			for j in n:
-				if j != i and cars[j].alive and prog[j] > prog[i] and star_t[j] <= 0.0:
+				if j != i and not _mates(i, j) and cars[j].alive and prog[j] > prog[i] and star_t[j] <= 0.0:
 					zap_t[j] = 2.2
 					stats[j].hits += 1.0
 					_puff(cars[j].position, 10, Color("fff27a"), 220)
@@ -907,7 +933,7 @@ func _use_item(i: int) -> void:
 		"rocket":
 			var tgt := -1
 			for j in n:
-				if j != i and cars[j].alive and fall_t[j] <= 0.0 and prog[j] > prog[i] and (tgt < 0 or prog[j] < prog[tgt]): tgt = j
+				if j != i and not _mates(i, j) and cars[j].alive and fall_t[j] <= 0.0 and prog[j] > prog[i] and (tgt < 0 or prog[j] < prog[tgt]): tgt = j
 			rockets.append({"pos": c.position + f * 45.0, "dir": f, "k": prog[i], "owner": i, "target": tgt, "t": 0.0})
 			Sfx.play("rocket", -3)
 	item[i] = ""
@@ -925,7 +951,7 @@ func _items(dt: float) -> void:
 	for o in oils:
 		o.t += dt
 		for i in n:
-			if alt[i] <= 0.0 and _level(i) == o.lvl and cars[i].alive and fall_t[i] <= 0.0 and not (i == o.owner and o.t < 0.8) and cars[i].position.distance_to(o.pos) < 46.0 and _hit(i, 0.8):
+			if alt[i] <= 0.0 and _level(i) == o.lvl and cars[i].alive and fall_t[i] <= 0.0 and not (i == o.owner and o.t < 0.8) and not (i != o.owner and _mates(i, o.owner)) and cars[i].position.distance_to(o.pos) < 46.0 and _hit(i, 0.8):
 				o.t = 99.0
 	oils = oils.filter(func(o): return o.t < 20.0)
 	for r in rockets:
@@ -1084,6 +1110,7 @@ func _draw_fx(ci: Node2D) -> void:
 			ci.draw_circle(c.position + Vector2(0, -52), 21, Color(1, 1, 1, 0.92))
 			draw_item(ci, item[i], c.position + Vector2(0, -52), 1.0)
 		if charm[i]: _clover(ci, c.position + Vector2(-30, -30), 1.0)
+		if teams: ci.draw_arc(c.position, 34.0, 0, TAU, 28, Color(TEAM_COL[TEAM[i]], 0.85), 4.0)
 		if honk_t[i] > 0.0:
 			var u := 1.0 - honk_t[i] / 0.5
 			for q in 3: ci.draw_arc(c.position + Vector2.from_angle(c.heading) * 20.0, 26.0 + 22.0 * q + 30.0 * u, c.heading - 0.5, c.heading + 0.5, 10, Color(1, 1, 1, 0.9 * (1.0 - u)), 6.0)
@@ -1163,6 +1190,11 @@ func _draw_hud(ci: Node2D) -> void:
 		text(ci, Vector2(960, 420), "GO!", 240, Color("7dffa0"))
 	elif state == "race" and event == "" and st_t > SUDDEN and st_t < SUDDEN + 2.5:
 		text(ci, Vector2(960, 200), "NO MORE RESPAWNS!", 64, Color("ff6b6b"))
+	if teams:
+		for k in 2:
+			var tx := 165 if k == 0 else 1755
+			text(ci, Vector2(tx, 34), TEAM_NAME[k], 34, TEAM_COL[k])
+			text(ci, Vector2(tx, 76), "%d%s" % [_team_score(k), " / %d" % target if rounds == 0 else ""], 40, TEAM_COL[k])
 	if luck and state == "race" and st_t > LUCKY_CAP - 5.0:
 		text(ci, Vector2(960, 330), str(ceili(LUCKY_CAP - st_t)), 170, Color("ffe66b"))
 	if state == "over":
