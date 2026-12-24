@@ -58,9 +58,11 @@ var event_t := 0.0              # counts down to the event, then its banner fade
 var next_event := 8.0
 var paw := Vector2.ZERO
 var paw_t := 0.0
+var sleigh := {}                # {t, k0}: flies along the road from sample k0
+var falling: Array = []         # presents on their way down {pos, t}
 var jackpot := 1                # this round's points are multiplied by this
 var bonus: Array = []           # [{who, text}] at the end of the match
-const EVENTS = {"cat": "WATCH OUT, LEADER: CAT!", "shuffle": "EVERYBODY SWAPS PLACES!", "gifts": "PRESENTS FOR EVERYONE!", "last": "LUCKY STAR FOR THE LAST!", "turbo": "TURBO TIME!"}
+const EVENTS = {"cat": "WATCH OUT, LEADER: CAT!", "shuffle": "EVERYBODY SWAPS PLACES!", "gifts": "PRESENTS FOR EVERYONE!", "last": "LUCKY STAR FOR THE LAST!", "turbo": "TURBO TIME!", "santa": "HO HO HO! CATCH THE PRESENTS!"}
 const BONUS = {"falls": "MOST FALLS", "hits": "UNLUCKIEST DRIVER", "air": "LONGEST FLIGHT", "gifts": "PRESENT HUNTER", "bumps": "BUMPER CAR"}
 var alt: Array[float] = []      # height above the road (jumps)
 var valt: Array[float] = []
@@ -211,6 +213,9 @@ func _start_round(from: int) -> void:
 	pops.clear()
 	event = ""
 	paw_t = 0.0
+	sleigh = {}
+	falling.clear()
+	boxes = boxes.filter(func(q): return not q.has("life"))
 	next_event = randf_range(5.0, 8.0)
 	jackpot = 2 if luck and round_no > 1 and randf() < 0.35 else 1
 	no_human_t = 0.0
@@ -287,16 +292,80 @@ func _bonus_stars() -> void:
 
 func _events(dt: float) -> void:
 	paw_t = maxf(0.0, paw_t - dt)
+	_sleigh(dt)
 	if event != "":
 		var before := event_t
 		event_t -= dt
 		if before > 0.0 and event_t <= 0.0: _do_event()
 		if event_t < -1.2: event = ""
 	elif st_t > next_event and _alive().size() > 1:
-		event = EVENTS.keys().pick_random()
+		event = EVENTS.keys().filter(func(e): return e != "santa" or Opt.on("santa")).pick_random()
+		event = str(opts.get("event", event))   # tools/demo.gd
 		event_t = 1.3
 		next_event = st_t + randf_range(7.0, 10.0)
 		Sfx.play("beep", 0, 1.5)
+
+func _sleigh_pos(t: float) -> Vector2:
+	var k := int(sleigh.k0) + int(t * 26.0)
+	return pts[posmod(k, np)].lerp(pts[posmod(k + 1, np)], fmod(t * 26.0, 1.0))
+
+func _sleigh(dt: float) -> void:
+	for b in boxes.filter(func(q): return q.has("life")): b.life -= dt
+	boxes = boxes.filter(func(q): return not q.has("life") or q.life > 0.0 and q.t <= 0.0)
+	for f in falling:
+		f.t += dt
+		if f.t >= 0.7:
+			boxes.append({"pos": f.pos, "t": 0.0, "life": 11.0})
+			_puff(f.pos, 5, Color.WHITE, 120)
+	falling = falling.filter(func(f): return f.t < 0.7)
+	if sleigh.is_empty(): return
+	var was: float = sleigh.t
+	sleigh.t += dt
+	if int(was / 0.28) != int(sleigh.t / 0.28) and sleigh.t < 3.2:
+		var k := int(sleigh.k0) + int(sleigh.t * 26.0)
+		var free: bool = trk.jumps.all(func(j): return j.gap <= 0.0 or posmod(k + 4 - j.i, np) > int(j.after) + 8)
+		if free: falling.append({"pos": _sleigh_pos(sleigh.t) + _dir(k).orthogonal() * randf_range(-0.34, 0.34) * float(trk.width), "t": 0.0})
+		Sfx.play("pick", -14, 1.8)
+	if sleigh.t > 3.8: sleigh = {}
+
+func _draw_sleigh(ci: Node2D) -> void:
+	for f in falling:
+		var h: float = 150.0 * (1.0 - pow(f.t / 0.7, 2.0))
+		ci.draw_circle(f.pos, 16.0, Color(0, 0, 0, 0.2))
+		ci.draw_rect(Rect2(f.pos + Vector2(-17, -17 - h), Vector2(34, 34)), Color("ff4fa0"))
+		ci.draw_rect(Rect2(f.pos + Vector2(-4, -17 - h), Vector2(8, 34)), Color("ffe07a"))
+	if sleigh.is_empty(): return
+	for q in range(3, -1, -1):   # shadow of the whole team, then sleigh and reindeer
+		var tt := maxf(0.0, sleigh.t + q * 0.16)
+		ci.draw_circle(_sleigh_pos(tt) + Vector2(60, 90), 30.0, Color(0, 0, 0, 0.16))
+	var up := Vector2(0, -60)
+	var at := _sleigh_pos(sleigh.t) + up
+	for q in range(1, 4):
+		var p := _sleigh_pos(sleigh.t + q * 0.17) + up + Vector2(0, 8.0 * sin(clock * 9.0 + q * 1.6))
+		var a := (_sleigh_pos(sleigh.t + q * 0.17 + 0.08) - _sleigh_pos(sleigh.t + q * 0.17)).angle()
+		ci.draw_line(at, p, Color("7a2a2a"), 4.0)
+		ci.draw_set_transform(p, a, Vector2.ONE * 1.2)
+		for y in [-7.0, 7.0]:
+			ci.draw_line(Vector2(-14, y), Vector2(-22 + 8 * sin(clock * 14.0 + q), y * 1.7), Color("5a3a20"), 5.0)
+			ci.draw_line(Vector2(12, y), Vector2(20 + 8 * sin(clock * 14.0 + q + 2.0), y * 1.7), Color("5a3a20"), 5.0)
+			ci.draw_line(Vector2(28, y * 0.5), Vector2(20, y * 2.4), Color("d9b98a"), 3.5)
+			ci.draw_line(Vector2(24, y * 1.5), Vector2(30, y * 2.2), Color("d9b98a"), 3.0)
+		ci.draw_circle(Vector2(-10, 0), 11.0, Color("8a5a34"))
+		ci.draw_circle(Vector2(6, 0), 11.0, Color("8a5a34"))
+		ci.draw_circle(Vector2(28, 0), 8.5, Color("9a6a40"))
+		ci.draw_circle(Vector2(37, 0), 4.5, Color("ff3b30") if q == 3 else Color("2a2020"))
+		if q == 3: ci.draw_circle(Vector2(37, 0), 11.0, Color(1, 0.3, 0.2, 0.35))
+	ci.draw_set_transform(at, (_sleigh_pos(sleigh.t + 0.1) - _sleigh_pos(sleigh.t)).angle(), Vector2.ONE * 1.35)
+	for y in [-19.0, 19.0]: ci.draw_line(Vector2(-34, y), Vector2(38, y), Color("ffcf3a"), 5.0)
+	ci.draw_rect(Rect2(-32, -17, 60, 34), Color("a81e2a"))
+	ci.draw_rect(Rect2(-28, -13, 52, 26), Color("d2333c"))
+	ci.draw_circle(Vector2(-17, 0), 14.0, Color("8a5a2a"))   # the sack
+	for q in [[-24, -6, "3fd673"], [-13, 6, "38a0ff"], [-19, 5, "ffc928"]]: ci.draw_rect(Rect2(q[0], q[1], 9, 9), Color(q[2]))
+	ci.draw_circle(Vector2(10, 0), 11.0, Color("e23a42"))
+	ci.draw_circle(Vector2(15, 0), 8.0, Color.WHITE)
+	ci.draw_circle(Vector2(12, 0), 6.5, Color("e23a42"))
+	ci.draw_circle(Vector2(3, 0), 3.5, Color.WHITE)
+	ci.draw_set_transform(Vector2.ZERO)
 
 func _do_event() -> void:
 	var up := _alive().filter(func(i): return fall_t[i] <= 0.0 and alt[i] <= 0.0)
@@ -328,6 +397,9 @@ func _do_event() -> void:
 				if item[i] == "": _give_item(i)
 		"last":
 			_star(up[-1])
+		"santa":
+			sleigh = {"t": 0.0, "k0": prog[up[0]] + 6}
+			Sfx.play("win", -8, 1.3)
 		"turbo":
 			for q in up.size(): cars[up[q]].boost_t = 0.6 + 0.5 * q   # longer the further back
 			Sfx.play("boost")
@@ -993,6 +1065,7 @@ func _draw_fx(ci: Node2D) -> void:
 		var col: Color = p.col
 		col.a *= f
 		ci.draw_circle(p.pos, p.r * (1.6 - f * 0.6), col)
+	_draw_sleigh(ci)
 	if paw_t > 0.0:   # the cat
 		var k := sin(clampf(paw_t / 0.6, 0.0, 1.0) * PI)
 		var tip := paw + Vector2(0, -260.0 * (1.0 - k))
