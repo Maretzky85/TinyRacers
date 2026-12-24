@@ -1,5 +1,7 @@
 extends RefCounted
 const Props = preload("res://games/props.gd")
+const Shortcuts = preload("res://games/shortcuts.gd")
+const Features = preload("res://games/features.gd")
 ## Track data for Tiny Racers. Pure data and geometry, no drawing (see track_art.gd).
 const TABLE = Rect2(0, 0, 4400, 2800)
 const STEP = 20.0
@@ -235,6 +237,7 @@ static func _build(d: Dictionary) -> Dictionary:
 		t.credit = {text = d.credit, rect = _credit_rect(t)}
 	if t.map.get("style") == "circuit":
 		_tyre_walls(t)
+	t.cuts = Shortcuts.find(t, Features._find_crossing(pts)) if Opt.on("cuts") else []
 	if Props.HEROES.has(d.theme):   # big set pieces first, while there is room
 		_scatter(t, Props.HEROES[d.theme].map(func(h): return [h[0], 1, float(h[1]) * 0.92, h[1], h[2]]), rng)
 		_scatter(t, Props.SCATTER[d.theme], rng)

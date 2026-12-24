@@ -44,6 +44,8 @@ static func decorate(t: Dictionary) -> Dictionary:
 		var ok := true
 		for it in t.items:
 			ok = ok and _near(k + 5, it, m) > 13
+		for c in t.get("cuts", []):   # leave the mouths of a shortcut alone
+			ok = ok and _near(k + 6, c.i, m) > 20 and _near(k + 6, c.i + c.n, m) > 20
 		if ok and not t.over.is_empty():
 			ok = _near(k, t.over.mid, m) > 44 and _near(k, t.over.under, m) > 44
 		if not ok: continue

@@ -9,6 +9,9 @@ const Night = preload("res://games/night.gd")
 const Weather = preload("res://games/weather.gd")
 const Visitors = preload("res://games/visitors.gd")
 var guests = null
+const Shortcuts = preload("res://games/shortcuts.gd")
+var on_cut: Array[int] = []     # which shortcut a car is on, -1 = none
+var bot_cut: Array[int] = []    # the one a bot has decided to take
 const Bees = preload("res://games/bees.gd")
 var bees = null
 const Hazards = preload("res://games/hazards.gd")
@@ -125,6 +128,7 @@ func _ready() -> void:
 		l.z_index = z
 		l.draw.connect(func(): f.call(l, trk))
 		add_child(l)
+	once.call(Shortcuts.draw, 1)
 	once.call(Features.draw_jumps, 1)
 	Painter.make(self, func(ci): Features.draw_sliding(ci, trk, clock), 1)
 	Painter.make(self, _draw_ground, 1)
@@ -163,6 +167,7 @@ func _ready() -> void:
 		prog.append(0); item.append(""); fall_t.append(0.0); stuck_t.append(0.0); lost_t.append(0.0)
 		bot_off.append(0.0); bot_skill.append(0.9); bot_item_t.append(1.0); score.append(0); gained.append(0)
 		hearts.append(HEARTS); away.append(false); back_t.append(0.0); alt.append(0.0); valt.append(0.0); star_t.append(0.0); zap_t.append(0.0)
+		on_cut.append(-1); bot_cut.append(-1)
 		name_t.append(0.0); drift_t.append(0.0); honk_t.append(0.0); big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
 		charm.append(bool(Players.roster[i].get("charm", false)))
 		stats.append({"falls": 0.0, "hits": 0.0, "air": 0.0, "gifts": 0.0, "bumps": 0.0})
@@ -229,6 +234,7 @@ func _start_round(from: int) -> void:
 		zap_t[i] = 0.0
 		big_t[i] = 0.0; bubble[i] = false; hook_t[i] = 0.0
 		away[i] = false
+		on_cut[i] = -1; bot_cut[i] = -1
 		back_t[i] = 0.0
 		alt[i] = 0.0
 		valt[i] = 0.0
@@ -616,7 +622,23 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	lost_t[i] = lost_t[i] + dt if sqrt(bd) > 520.0 else 0.0
 	var sp := 1.0
 	var gr := 1.0
-	if road_d > half + 10.0:
+	on_cut[i] = -1
+	if road_d > half - 6.0:
+		for q in trk.cuts.size():
+			var cut: Dictionary = trk.cuts[q]
+			if posmod(prog[i] - int(cut.i) + 12, np) > int(cut.n) + 24: continue
+			var w := Shortcuts.at(cut, c.position)
+			if w[1] > Shortcuts.WIDE * 0.5 + 6.0: continue
+			on_cut[i] = q
+			# the trail has its own progress, from the road sample it leaves to the one it joins
+			var lap := prog[i] - posmod(prog[i] - int(cut.i) + 12, np) + 12
+			prog[i] = lap + int(float(w[0]) * int(cut.n))
+			lost_t[i] = 0.0
+	if on_cut[i] >= 0:
+		if i == _leader() and n > 1:
+			sp = 0.55
+			if randf() < 0.4: _puff(c.position, 1, Color("8f7b55"), 90)
+	elif road_d > half + 10.0:
 		sp = c.offroad
 		gr = 0.8
 		if c.vel.length() > 200.0 and randf() < 0.25:
@@ -817,7 +839,7 @@ func _rejoin(i: int) -> void:
 
 ## Lucky Charm: the player drives. The car only helps near the edge of the road and in front of a ruler.
 func _assist(i: int, inp: Dictionary) -> void:
-	if inp.throttle <= 0.0: return
+	if inp.throttle <= 0.0 or on_cut[i] >= 0: return
 	var c := cars[i]
 	var k := prog[i] + 6 + int(c.vel.length() / 85.0)
 	var lane := _lane(i, k, INF)
@@ -879,6 +901,14 @@ func _bot(i: int, dt: float) -> Dictionary:
 			lanes.sort_custom(func(p, q): return absf(p - here) < absf(q - here))
 			off = -float(lanes[0]) + bot_off[i] * 0.22
 	var goal := pts[posmod(k, np)] + _dir(k).orthogonal() * off
+	for q in trk.cuts.size():
+		var cut: Dictionary = trk.cuts[q]
+		var to := posmod(int(cut.i) - prog[i], np)
+		if to == 8 and i != _leader() and randf() < 0.25: bot_cut[i] = q
+		if bot_cut[i] == q:
+			var past := posmod(prog[i] - int(cut.i) + 10, np)
+			if past > int(cut.n) + 6: bot_cut[i] = -1
+			elif to <= 3 or past >= 10: goal = Shortcuts.point(cut, float(Shortcuts.at(cut, c.position)[0]) + 130.0 / float(cut.len))
 	var use := false
 	if item[i] != "":
 		bot_item_t[i] -= dt
