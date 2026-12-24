@@ -87,7 +87,35 @@ static func defs() -> Array:
 				var j = JSON.parse_string(FileAccess.get_file_as_string(dir + "/" + f))
 				if j is Dictionary and j.has("cp") and j.has("table") and (j.cp as Array).size() > 8:
 					_all.append(_road_def(j, _all.size()))
+		for f in own_files():
+			var j = JSON.parse_string(FileAccess.get_file_as_string(f))
+			if j is Dictionary and j.has("cp") and j.has("theme") and (j.cp as Array).size() > 8: _all.append(_own_def(j))
 	return _all
+
+## Tracks the players drove themselves (games/builder.gd), oldest first.
+static func own_files() -> Array:
+	if not DirAccess.dir_exists_absolute("user://tracks"): return []
+	return Array(DirAccess.get_files_at("user://tracks")).filter(func(f): return f.ends_with(".json")).map(func(f): return "user://tracks/" + f)
+
+## Look again after a track was added or removed.
+static func reload() -> void:
+	_all = []
+	_cache = {}
+
+## Same scenery as the built-in track of that theme.
+static func _own_def(j: Dictionary) -> Dictionary:
+	var d: Dictionary = {}
+	for q in DEFS:
+		if q.theme == j.theme: d = q
+	if d.is_empty(): d = DEFS[0]
+	d = d.duplicate(true)
+	d.name = "MY " + String(j.name)
+	d.rng = int(j.get("rng", 1))
+	d.cp = (j.cp as Array).map(func(p): return Vector2(p[0], p[1]))
+	return d
+
+static func build_own(j: Dictionary) -> Dictionary:
+	return _build(_own_def(j))
 
 static func _road_def(j: Dictionary, i: int) -> Dictionary:
 	var table := Rect2(0, 0, j.table[0], j.table[1])
@@ -160,7 +188,7 @@ static func get_track(i: int) -> Dictionary:
 
 static func _build(d: Dictionary) -> Dictionary:
 	var pts := _centreline(d.cp)
-	var t := {name = d.name, theme = d.theme, pts = pts, width = d.width, table = d.get("table", TABLE), obstacles = [], puddles = [], items = [], map = d.get("map", {}), keep = []}
+	var t := {own = String(d.name).begins_with("MY "), name = d.name, theme = d.theme, pts = pts, width = d.width, table = d.get("table", TABLE), obstacles = [], puddles = [], items = [], map = d.get("map", {}), keep = []}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = d.rng
 	t.items = _items(pts)

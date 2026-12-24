@@ -33,7 +33,7 @@ func _ready() -> void:
 	layer.layer = 50
 	add_child(layer)
 	ui = Painter.make(layer, _draw_ui)
-	entries = ["racers", "mix"]
+	entries = ["racers", "build", "mix"]
 	for g in ["sumo", "bombtag"]:
 		if ResourceLoader.exists("res://games/%s.gd" % g): entries.append(g)
 	entries.append("music")
@@ -51,6 +51,7 @@ func _physics_process(dt: float) -> void:
 		"lobby": _lobby()
 		"menu": _menu()
 		"extras": _extras()
+		"build": pass   # games/builder.gd runs itself
 		"play":
 			if paused:
 				if Players.any_just("back"):
@@ -130,6 +131,7 @@ func _menu() -> void:
 			Sfx.play("bump", -8)
 		if s.nx_just != 0:
 			if entries[sel] == "racers": track_sel = posmod(track_sel + int(s.nx_just), TRACKS.size())
+			if entries[sel] == "build": theme_sel = posmod(theme_sel + int(s.nx_just), Builder.THEMES.size())
 			if entries[sel] == "mix": mix_sel = posmod(mix_sel + int(s.nx_just), MIXES.size())
 			if entries[sel] == "music": Sfx.juke_step(int(s.nx_just))
 			Sfx.play("bump", -8)
@@ -141,6 +143,31 @@ func _menu() -> void:
 			Sfx.play("pick")
 			_choose(entries[sel])
 			return
+
+const Builder = preload("res://games/builder.gd")
+var theme_sel := 0
+var builder: Node2D
+
+func _build_track() -> void:
+	builder = Builder.new()
+	builder.theme = Builder.THEMES[theme_sel]
+	builder.done.connect(_track_built)
+	add_child(builder)
+	_go("build")
+
+func _track_built(path: String) -> void:
+	builder.queue_free()
+	builder = null
+	if path == "":
+		_go("menu")
+		return
+	Tracks.reload()
+	TRACKS = ["RANDOM"] + Tracks.names()
+	track_sel = Tracks.count()   # the newest is the last one
+	sel = 0
+	for r in Players.roster: r.score = 0
+	mix_pos = -1
+	_launch("racers", {"track": track_sel - 1})
 
 const EXTRA_COLS = 2
 var extra_sel := 0
@@ -164,6 +191,9 @@ func _extras() -> void:
 func _choose(id: String) -> void:
 	if id == "quit":
 		get_tree().quit()
+		return
+	if id == "build":
+		_build_track()
 		return
 	if id == "extras":
 		_go("extras")
@@ -311,6 +341,9 @@ func _draw_menu(ci: Node2D) -> void:
 				ttl = "MINIGAME MIX"
 				sub = "< %d games >  last one counts double" % MIXES[mix_sel]
 			"quit": ttl = "QUIT"
+			"build":
+				ttl = "DRIVE YOUR OWN TRACK"
+				sub = "< %s >" % Builder.LABELS[Builder.THEMES[theme_sel]]
 			"extras":
 				ttl = "EXTRAS"
 				sub = "switch things on and off"

@@ -25,6 +25,10 @@ func _ready() -> void:
 	# time_scale alone stretches dt; raising the tick rate too keeps every step at a true 1/60 s
 	Engine.physics_ticks_per_second = int(60.0 * Engine.time_scale)
 	Engine.max_physics_steps_per_frame = 400
+	if args.has("own"):   # a file made by games/builder.gd
+		var Tracks = load("res://games/tracks.gd")
+		Tracks.defs().append(Tracks._own_def(JSON.parse_string(FileAccess.get_file_as_string(args.own))))
+		args.track = str(Tracks.count() - 1)
 	if args.has("seed"): seed(int(args.seed))
 	var g = load("res://games/%s.gd" % args.get("game", "sumo")).new()
 	for k in args: g.opts[k] = args[k]
