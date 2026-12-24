@@ -1071,8 +1071,13 @@ func _draw_hud(ci: Node2D) -> void:
 			ci.draw_colored_polygon(_star_shape(Vector2(360, 460 + k * 190), 74, 34), Color("ffc21f"))
 			text(ci, Vector2(1040, 430 + k * 190), bonus[k].text, 62)
 			text(ci, Vector2(1040, 505 + k * 190), "%s  +3" % Players.NAMES[bonus[k].who], 62, Players.COLORS[bonus[k].who])
+	var lines: Array = []   # messages never cover each other or the banner
 	for p in pops:
-		text(ci, p.pos - Vector2(0, p.t * 25.0), p.s, 50, p.col)
+		var y: float = maxf(p.pos.y - p.t * 25.0, 262.0 if event != "" and state == "race" else 160.0)
+		while lines.any(func(q): return absf(q - y) < 54.0): y += 18.0
+		lines.append(y)
+		var half := ThemeDB.fallback_font.get_string_size(p.s, HORIZONTAL_ALIGNMENT_LEFT, -1, 50).x * 0.5 + 24.0
+		text(ci, Vector2(clampf(p.pos.x, half, 1920.0 - half), y), p.s, 50, p.col)
 	if state == "count":
 		var left := ceili((2.4 if round_no == 1 else 1.5) - st_t)
 		text(ci, Vector2(960, 420), str(maxi(left, 1)), 220, Color("ffe66b"))

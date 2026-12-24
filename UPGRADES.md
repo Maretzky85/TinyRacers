@@ -5,11 +5,11 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 ## Open
 
 8. New tracks and themes (bathroom, kitchen, pool table)
-10. More jukebox songs
 11. Teams 2 v 2
 12. Records: wins per colour, best streaks
 
 ## Done
+- Five more songs (ten in all; nobody has listened yet)
 - Bees: players who are out fly on and drop honey
 - Horn; drift boost (off by default, because it helps the best driver)
 - Engine and tyre sounds (nobody has listened yet)
