@@ -38,6 +38,10 @@ var back_t: Array[float] = []   # just returned: show the name
 var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
+var big_t: Array[float] = []    # giant
+var bubble: Array[bool] = []    # blocks the next hit
+var hook_t: Array[float] = []   # being pulled towards hook_to
+var hook_to: Array[int] = []
 var sky = null                  # Weather node or null; opts.weather = rain / snow / none forces it
 var night := false              # opts.night = 1 / 0 forces it
 var luck := true                # opts.luck = 0 turns off events, wild presents and bonus stars
@@ -126,6 +130,7 @@ func _ready() -> void:
 		prog.append(0); item.append(""); fall_t.append(0.0); stuck_t.append(0.0); lost_t.append(0.0)
 		bot_off.append(0.0); bot_skill.append(0.9); bot_item_t.append(1.0); score.append(0); gained.append(0)
 		hearts.append(HEARTS); away.append(false); back_t.append(0.0); alt.append(0.0); valt.append(0.0); star_t.append(0.0); zap_t.append(0.0)
+		big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
 		charm.append(bool(Players.roster[i].get("charm", false)))
 		stats.append({"falls": 0.0, "hits": 0.0, "air": 0.0, "gifts": 0.0, "bumps": 0.0})
 	Painter.make(self, _draw_fx, 7)
@@ -187,6 +192,7 @@ func _start_round(from: int) -> void:
 		hearts[i] = HEARTS + int(charm[i])
 		star_t[i] = 0.0
 		zap_t[i] = 0.0
+		big_t[i] = 0.0; bubble[i] = false; hook_t[i] = 0.0
 		away[i] = false
 		back_t[i] = 0.0
 		alt[i] = 0.0
@@ -323,7 +329,13 @@ func _star(i: int) -> void:
 
 ## Spin a car unless it is protected.
 func _hit(i: int, t: float) -> bool:
-	if star_t[i] > 0.0: return false
+	if star_t[i] > 0.0 or big_t[i] > 0.0: return false
+	if bubble[i] and cars[i].immune_t <= 0.0:
+		bubble[i] = false
+		cars[i].immune_t = 1.0
+		_puff(cars[i].position, 16, Color(0.7, 0.92, 1.0, 0.9), 260)
+		Sfx.play("pop", -2, 1.4)
+		return false
 	if cars[i].spin(t * (0.6 if charm[i] else 1.0)):
 		stats[i].hits += 1.0
 		return true
@@ -396,6 +408,11 @@ func _race(dt: float) -> void:
 		for b in range(a + 1, n):
 			if cars[a].alive and cars[b].alive and fall_t[a] <= 0.0 and fall_t[b] <= 0.0 and _level(a) == _level(b) and absf(alt[a] - alt[b]) < 30.0:
 				var hit := Car.collide(cars[a], cars[b], 1.1)
+				if (big_t[a] > 0.0) != (big_t[b] > 0.0) and cars[a].position.distance_to(cars[b].position) < 72.0:
+					var small := b if big_t[a] > 0.0 else a
+					if _hit(small, 0.9):
+						cars[small].vel += (cars[small].position - cars[a + b - small].position).normalized() * 260.0
+						Sfx.play("splat", -4, 0.8)
 				if hit > 0.0 and absf(star_t[a]) + absf(star_t[b]) > 0.0 and (star_t[a] > 0.0) != (star_t[b] > 0.0):
 					_hit(b if star_t[a] > 0.0 else a, 0.9)
 				if hit > 90.0:
@@ -462,6 +479,17 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 		gr = 1.2
 		_puff(c.position, 1, Color.from_hsv(fmod(clock * 1.7, 1.0), 0.7, 1.0), 70)
 	elif zap_t[i] > 0.0: sp *= 0.62
+	big_t[i] = maxf(0.0, big_t[i] - dt)
+	c.scale = Vector2.ONE * lerpf(c.scale.x, 1.9 if big_t[i] > 0.0 else 1.0, 1.0 - exp(-9.0 * dt))
+	if big_t[i] > 0.0: sp *= 1.08
+	if hook_t[i] > 0.0:
+		var o := cars[hook_to[i]]
+		hook_t[i] -= dt
+		if not o.alive or away[hook_to[i]] or fall_t[hook_to[i]] > 0.0 or c.position.distance_to(o.position) < 75.0: hook_t[i] = 0.0
+		else:
+			sp *= 1.45
+			c.vel += (o.position - c.position).normalized() * 900.0 * dt
+			o.vel *= exp(-0.7 * dt)
 	if charm[i]:
 		sp *= 1.06
 		# the clover finds a present every few seconds
@@ -706,6 +734,9 @@ func _give_item(i: int) -> void:
 	elif behind <= 0.0: bag = {"oil": 5.0, "boost": 2.0, "dud": 2.0}
 	elif behind < 0.6: bag = {"boost": 3.0, "rocket": 3.0, "oil": 1.5, "zap": 1.5, "dud": 0.5}
 	else: bag = {"boost": 2.0, "rocket": 2.5, "star": 2.5, "swap": 2.0, "zap": 2.0}
+	if luck and Opt.on("presents"):
+		if behind <= 0.0: bag["bubble"] = 3.0
+		else: bag.merge({"bubble": 1.0, "giant": 2.0, "hook": 2.0})
 	var sum := 0.0
 	for k in bag: sum += bag[k]
 	var x := randf() * sum
@@ -729,6 +760,21 @@ func _use_item(i: int) -> void:
 			Sfx.play("boost", -3)
 		"star":
 			_star(i)
+		"giant":
+			big_t[i] = 4.0
+			Sfx.play("boost", -2, 0.5)
+		"bubble":
+			bubble[i] = true
+			Sfx.play("pop", -4, 0.8)
+		"hook":
+			var to := -1
+			for j in n:
+				if j != i and cars[j].alive and not away[j] and fall_t[j] <= 0.0 and prog[j] > prog[i] and (to < 0 or prog[j] < prog[to]): to = j
+			if to >= 0:
+				hook_to[i] = to
+				hook_t[i] = 1.6
+				Sfx.play("rocket", -6, 1.6)
+			else: c.boost_t = 0.8
 		"zap":
 			for j in n:
 				if j != i and cars[j].alive and prog[j] > prog[i] and star_t[j] <= 0.0:
@@ -869,6 +915,16 @@ func draw_item(ci: CanvasItem, kind: String, p: Vector2, s: float) -> void:
 	match kind:
 		"star":
 			ci.draw_colored_polygon(_star_shape(p, 16.0 * s, 7.0 * s), Color("ffb400"))
+		"giant":
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -15) * s, p + Vector2(13, 0) * s, p + Vector2(5, 0) * s, p + Vector2(5, 13) * s, p + Vector2(-5, 13) * s, p + Vector2(-5, 0) * s, p + Vector2(-13, 0) * s]), Color("2fae5d"))
+		"bubble":
+			ci.draw_circle(p, 13.0 * s, Color("9fdcff"))
+			ci.draw_arc(p, 13.0 * s, 0, TAU, 24, Color("3a9fe0"), 3.0 * s)
+			ci.draw_circle(p + Vector2(-5, -5) * s, 3.2 * s, Color.WHITE)
+		"hook":
+			ci.draw_line(p + Vector2(0, -14) * s, p + Vector2(0, 6) * s, Color("5a5f6e"), 5.0 * s)
+			ci.draw_arc(p + Vector2(0, 3) * s, 9.0 * s, 0.0, PI, 14, Color("5a5f6e"), 5.0 * s)
+			for q in [-1.0, 1.0]: ci.draw_colored_polygon(PackedVector2Array([p + Vector2(9 * q - 5, 4) * s, p + Vector2(9 * q + 5, 4) * s, p + Vector2(9 * q, -5) * s]), Color("5a5f6e"))
 		"zap":
 			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(3, -16) * s, p + Vector2(-9, 3) * s, p + Vector2(-1, 3) * s]), Color("e0a800"))
 			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(1, -3) * s, p + Vector2(9, -3) * s, p + Vector2(-3, 16) * s]), Color("e0a800"))
@@ -919,6 +975,14 @@ func _draw_fx(ci: Node2D) -> void:
 			ci.draw_circle(c.position + Vector2(0, -52), 21, Color(1, 1, 1, 0.92))
 			draw_item(ci, item[i], c.position + Vector2(0, -52), 1.0)
 		if charm[i]: _clover(ci, c.position + Vector2(-30, -30), 1.0)
+		if bubble[i]:
+			ci.draw_circle(c.position, 40.0, Color(0.6, 0.88, 1.0, 0.25))
+			ci.draw_arc(c.position, 40.0, 0, TAU, 32, Color(0.85, 0.96, 1.0, 0.9), 4.0)
+			ci.draw_arc(c.position, 31.0, -2.6, -1.9, 8, Color(1, 1, 1, 0.9), 5.0)
+		if hook_t[i] > 0.0:
+			ci.draw_line(c.position, cars[hook_to[i]].position, Color("2b2d36"), 7.0)
+			ci.draw_line(c.position, cars[hook_to[i]].position, Color("c9ced8"), 3.5)
+			ci.draw_arc(cars[hook_to[i]].position, 30.0, 0, TAU, 24, Color("c9ced8"), 5.0)
 		if star_t[i] > 0.0: ci.draw_arc(c.position, 38.0, 0, TAU, 32, Color.from_hsv(fmod(clock * 1.5, 1.0), 0.6, 1.0), 9.0)
 		if zap_t[i] > 0.0: draw_item(ci, "zap", c.position + Vector2(32, -26), 0.9)
 		if back_t[i] > 0.0:
