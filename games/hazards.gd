@@ -1,11 +1,12 @@
 extends Node2D
 ## Moving and interactive things on the track: trams, lawn sprinkler, fountain, enlarger flash, rolling toys.
 ## racers.gd sets `race` before add_child, calls reset() per round, step(dt) per race tick, overlay(ci) from the HUD.
+const Props = preload("res://games/props.gd")
 const WARN = 1.6
 const CROSS = {   # theme: [kind, how many, half length, radius, speed, reach each side]
 	"breakfast": ["toast", 2, 0.0, 36.0, 400.0, 330.0], "workshop": ["tyre", 2, 0.0, 40.0, 400.0, 340.0],
 	"christmas": ["bauble", 2, 0.0, 42.0, 380.0, 340.0], "desk": ["mouse", 2, 18.0, 32.0, 420.0, 340.0],
-	"kids": ["train", 2, 95.0, 30.0, 380.0, 400.0], "bath": ["windduck", 2, 14.0, 38.0, 360.0, 340.0], "circuit": ["bale", 2, 0.0, 40.0, 370.0, 330.0],
+	"kids": ["train", 2, 95.0, 30.0, 380.0, 400.0], "bath": ["windduck", 2, 14.0, 38.0, 360.0, 340.0], "pool": ["poolball", 2, 0.0, 44.0, 430.0, 350.0], "circuit": ["bale", 2, 0.0, 40.0, 370.0, 330.0],
 	"city": ["tram", 3, 130.0, 36.0, 520.0, 560.0]}
 const WATER = Color("5bb8f5")
 
@@ -344,6 +345,7 @@ func _draw_high(ci: Node2D) -> void:
 			show = clampf(minf(u + c.reach + 40.0, c.reach - u) / 70.0, 0.0, 1.0)
 		elif c.kind == "toast": show = 0.0
 		if c.kind == "toast": _toaster(ci, c)
+		if c.kind == "poolball": _cue(ci, c)
 		if show > 0.0:
 			ci.draw_set_transform(c.pos + c.dir * u, c.dir.angle(), Vector2.ONE)
 			call("_t_" + c.kind, ci, c, u, show)
@@ -476,6 +478,52 @@ func _t_bale(ci: Node2D, c: Dictionary, u: float, a: float) -> void:
 		var x := -36.0 + fposmod(q * 15.0 + u, 72.0)
 		ci.draw_line(Vector2(x, -34), Vector2(x, 34), Color(0.75, 0.55, 0.2, a), 4.0)
 	for s in [-1.0, 1.0]: ci.draw_line(Vector2(-37, 17 * s), Vector2(37, 17 * s), Color(0.55, 0.2, 0.15, a), 4.0)
+
+## Pool ball: the number rolls over the top and comes round again.
+func _t_poolball(ci: Node2D, c: Dictionary, u: float, a: float) -> void:
+	var n: int = [3, 10, 5, 14][int(c.k) % 4]
+	var col := Color(String(Props.BALLS[(n - 1) % 8]))
+	var at: Vector2 = c.pos + c.dir * u
+	ci.draw_circle(Vector2(9, 13).rotated(-c.dir.angle()), 45.0, Color(0, 0, 0, 0.32 * a))
+	ci.draw_circle(Vector2.ZERO, 44.0, Color(col.darkened(0.4) if n < 9 else Color("b9ad93"), a))
+	ci.draw_circle(Vector2.ZERO, 41.0, Color(col if n < 9 else Color("fffaf0"), a))
+	if n > 8:   # the band runs along the way it rolls
+		var band := PackedVector2Array()
+		for q: float in [0.0, PI]:
+			for i in 9: band.append(Vector2.from_angle(q - 0.62 + 1.24 * i / 8.0) * 41.0)
+		ci.draw_colored_polygon(band, Color(col, a))
+	var ph := u / 44.0
+	for q in 2:
+		var z := cos(ph + q * PI)
+		if z <= 0.08: continue
+		var x := sin(ph + q * PI) * 40.0
+		ci.draw_set_transform(at + c.dir * x, c.dir.angle(), Vector2(z, 1.0))
+		ci.draw_circle(Vector2.ZERO, 19.0, Color(1, 0.98, 0.94, a))
+		if z > 0.35: Minigame.text(ci, Vector2.ZERO, str(n), 28, Color(0.1, 0.1, 0.14, a), Color(1, 0.98, 0.94, 0.0))
+	ci.draw_set_transform(at, 0.0, Vector2.ONE)
+	ci.draw_circle(Vector2(-17, -20), 8.0, Color(1, 1, 1, 0.85 * a))
+
+## The cue that sends it off: draws back while the warning runs, then strikes.
+func _cue(ci: Node2D, c: Dictionary) -> void:
+	if c.st == "idle" or (c.st == "run" and c.t > 0.7): return
+	var a := clampf(c.t / 0.25, 0.0, 1.0) if c.st == "warn" else clampf((0.7 - c.t) / 0.3, 0.0, 1.0)
+	var back: float = 26.0 + 62.0 * smoothstep(0.2, 1.0, c.t / WARN) + 6.0 * sin(clock * 7.0) if c.st == "warn" else maxf(-16.0, 88.0 - c.t * 1500.0)
+	var at: Vector2 = c.pos - c.dir * (c.reach + 44.0 + back)
+	for q in 2:   # shadow first
+		ci.draw_set_transform(at + (Vector2(10, 16) if q == 0 else Vector2.ZERO), c.dir.angle())
+		var sh := Color(0, 0, 0, 0.25 * a)
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(-560, -17), Vector2(0, -8), Vector2(0, 8), Vector2(-560, 17)]), sh if q == 0 else Color(0.62, 0.4, 0.2, a))
+		if q == 0: continue
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(-560, -13), Vector2(0, -6), Vector2(0, 2), Vector2(-560, 4)]), Color(0.96, 0.82, 0.6, a))
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(-560, -17), Vector2(-330, -14), Vector2(-330, 14), Vector2(-560, 17)]), Color(0.42, 0.14, 0.08, a))
+		ci.draw_line(Vector2(-540, -6), Vector2(-335, -5), Color(0.75, 0.35, 0.2, a), 6.0)
+		ci.draw_rect(Rect2(-20, -8, 12, 16), Color(1, 0.98, 0.94, a))
+		ci.draw_rect(Rect2(-8, -8, 9, 16), Color(0.18, 0.52, 0.85, a))
+	ci.draw_set_transform(Vector2.ZERO)
+	if c.st == "warn":   # the ball waits there
+		ci.draw_set_transform(c.pos - c.dir * c.reach, c.dir.angle())
+		_t_poolball(ci, c, -c.reach, a)
+		ci.draw_set_transform(Vector2.ZERO)
 
 ## Wind-up duck in a hurry, waddling and flapping.
 func _t_windduck(ci: Node2D, c: Dictionary, u: float, a: float) -> void:

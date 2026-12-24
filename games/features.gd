@@ -15,7 +15,7 @@ const DECK = 15       # samples each side of the crossing
 const WOOD = {
 	breakfast = ["d9a066", "8a5a2b", "fff3d6"], workshop = ["9aa3b0", "4a505a", "ffd23c"], christmas = ["c98744", "7a4a22", "ffffff"],
 	desk = ["f0d264", "9c7c1e", "2b2f3a"], garden = ["b98d5a", "6b4a2a", "f7e6bf"], darkroom = ["8c7a70", "3a2c28", "f3d9bd"],
-	kids = ["ff9f45", "a3541a", "ffffff"], bath = ["e3b57c", "8a5a32", "ffffff"], map = ["f2b632", "4a4e57", "2b2f38"]}
+	kids = ["ff9f45", "a3541a", "ffffff"], bath = ["e3b57c", "8a5a32", "ffffff"], pool = ["c9793f", "5e2a12", "ffe6a8"], map = ["f2b632", "4a4e57", "2b2f38"]}
 
 static func _dir(pts: PackedVector2Array, k: int) -> Vector2:
 	var m := pts.size()
@@ -125,7 +125,7 @@ static func _hole(ci: CanvasItem, t: Dictionary, j: Dictionary, h: float, pal: A
 	poly.append_array(back)
 	var rim := PackedVector2Array(poly)
 	rim.append(poly[0])
-	var deep: Color = {"garden": Color("2f6f9e"), "map": Color("2b3038"), "darkroom": Color("0b0706"), "kids": Color("5b3f28"), "bath": Color("173f54"), "christmas": Color("2a1712")}.get(t.theme, Color("35261d"))
+	var deep: Color = {"garden": Color("2f6f9e"), "map": Color("2b3038"), "darkroom": Color("0b0706"), "kids": Color("5b3f28"), "bath": Color("173f54"), "pool": Color("1d1612"), "christmas": Color("2a1712")}.get(t.theme, Color("35261d"))
 	ci.draw_colored_polygon(poly, deep)
 	if t.theme == "garden":        # ditch with water
 		for q in 7: ci.draw_arc(Vector2(rng.randf_range(40, j.gap - 40), rng.randf_range(-h, h)), 13.0, PI * 1.15, PI * 1.85, 8, Color("8fd0f0"), 4.0)
@@ -143,6 +143,16 @@ static func _hole(ci: CanvasItem, t: Dictionary, j: Dictionary, h: float, pal: A
 			ci.draw_line(Vector2(px, jy - 13), Vector2(px, jy + 13), Color("6e3517"), 42.0)
 			ci.draw_line(Vector2(px - 2, jy - 9), Vector2(px - 2, jy + 9), Color("dd8a50"), 34.0)
 		for q in 9: ci.draw_circle(Vector2(rng.randf_range(30, j.gap - 24), rng.randf_range(-h, h)), rng.randf_range(4, 9), Color("8fdcf7"))
+	elif t.theme == "pool":        # torn cloth: the wooden gutter with lost balls
+		var gx: float = j.gap * 0.55
+		ci.draw_rect(Rect2(gx - 36, -h - 8, 72, 2 * h + 16), Color("5a3018"))
+		ci.draw_rect(Rect2(gx - 27, -h - 8, 54, 2 * h + 16), Color("371b0d"))
+		for x in [gx - 36, gx + 36]: ci.draw_line(Vector2(x, -h - 8), Vector2(x, h + 8), Color("8a5230"), 6.0)
+		for q in 3:
+			var bp := Vector2(gx, -h * 0.72 + q * h * 0.66)
+			ci.draw_circle(bp, 23.0, Color(["c98f1a", "a32626", "4a2c78"][q]))
+			ci.draw_circle(bp + Vector2(-2, -3), 10.0, Color("d8d0c0"))
+			ci.draw_circle(bp + Vector2(-9, -11), 4.0, Color(1, 1, 1, 0.6))
 	else:                          # floorboards a long way down, small and dim
 		for q in int(j.gap / 30.0):
 			ci.draw_line(Vector2(20 + q * 30, -h), Vector2(20 + q * 30, h), deep.lightened(0.09), 3.0)
@@ -225,6 +235,16 @@ static func draw_deck(ci: CanvasItem, t: Dictionary) -> void:
 			var p := pts[posmod(k / 2, m)].lerp(pts[posmod(k / 2 + 1, m)], 0.5 * (k % 2))
 			var nn := _dir(pts, k / 2).orthogonal()
 			ci.draw_line(p + nn * (half - 14.0), p + nn * (half - (62.0 if k % 10 == 0 else 36.0)), Color(0.15, 0.1, 0.12, 0.8), 4.0)
+	if t.theme == "pool":   # polished rail: grain and diamonds
+		for y: float in [-0.62, -0.3, 0.34, 0.66]:
+			var gr := PackedVector2Array()
+			for k in range(t.over.from, t.over.to + 1): gr.append(pts[posmod(k, m)] + _dir(pts, k).orthogonal() * half * (y + 0.03 * sin(k * 0.9 + y * 9.0)))
+			ci.draw_polyline(gr, Color(0.36, 0.15, 0.06, 0.45), 5.0)
+		for k in range(t.over.from + 3, t.over.to - 1, 6):
+			for s: float in [-1.0, 1.0]:
+				var q := pts[posmod(k, m)] + _dir(pts, k).orthogonal() * (half - 26.0) * s
+				var u := _dir(pts, k)
+				ci.draw_colored_polygon(PackedVector2Array([q - u * 22, q - u.orthogonal() * 11, q + u * 22, q + u.orthogonal() * 11]), Color("fff3d6"))
 	if t.theme == "bath":   # wooden duckboard
 		for k in range(t.over.from + 1, t.over.to, 2):
 			var nn := _dir(pts, k).orthogonal() * (half - 10.0)
@@ -254,7 +274,7 @@ static func _planks(ci: CanvasItem, t: Dictionary, j: Dictionary, time: float, p
 ## Something long and thin lying across the road at x (local coordinates).
 static func _stick(ci: CanvasItem, theme: String, x: float, h: float, pal: Array) -> void:
 	var c: Array = {"desk": ["f4b62c", "d98f12"], "kids": ["b35be0", "8a3cb5"], "christmas": ["ffffff", "d92b3a"], "workshop": ["c9d1dc", "8b94a2"],
-		"garden": ["8f6a42", "6b4a2a"], "breakfast": ["f0dcae", "caa05c"], "darkroom": ["d8c8ba", "93857a"], "bath": ["ff7f9c", "c23f62"], "map": ["f2c832", "24262c"]}.get(theme, [pal[0], pal[1]])
+		"garden": ["8f6a42", "6b4a2a"], "breakfast": ["f0dcae", "caa05c"], "darkroom": ["d8c8ba", "93857a"], "bath": ["ff7f9c", "c23f62"], "pool": ["f0cf98", "a06a34"], "map": ["f2c832", "24262c"]}.get(theme, [pal[0], pal[1]])
 	ci.draw_line(Vector2(x + 8, -h + 8), Vector2(x + 8, h + 8), Color(0, 0, 0, 0.35), 20.0)
 	ci.draw_line(Vector2(x, -h), Vector2(x, h), Color(c[1]), 20.0)
 	ci.draw_line(Vector2(x - 3, -h), Vector2(x - 3, h), Color(c[0]), 11.0)
@@ -272,6 +292,12 @@ static func _stick(ci: CanvasItem, theme: String, x: float, h: float, pal: Array
 		"workshop":           # screwdriver handle
 			ci.draw_line(Vector2(x, -h - 40), Vector2(x, -h + 34), Color("7c4fc4"), 27.0)
 			ci.draw_line(Vector2(x - 5, -h - 34), Vector2(x - 5, -h + 28), Color("a57de0"), 7.0)
+		"pool":               # cue: dark butt, white ferrule, chalked tip
+			ci.draw_line(Vector2(x, -h - 34), Vector2(x, -h + 70), Color("4a1c10"), 25.0)
+			ci.draw_line(Vector2(x - 4, -h - 30), Vector2(x - 4, -h + 66), Color("a5452a"), 10.0)
+			ci.draw_line(Vector2(x, -h + 12), Vector2(x, -h + 48), Color("2b4a8c"), 25.0)
+			ci.draw_line(Vector2(x, h + 4), Vector2(x, h + 16), Color("fffaf0"), 20.0)
+			ci.draw_line(Vector2(x, h + 16), Vector2(x, h + 26), Color("2f86d8"), 20.0)
 		"bath":               # toothbrush: grip and bristles
 			ci.draw_line(Vector2(x, -h - 24), Vector2(x, -h + 74), Color(c[1]), 26.0)
 			ci.draw_line(Vector2(x - 2, -h - 18), Vector2(x - 2, -h + 68), Color("ffffff"), 13.0)
@@ -287,7 +313,7 @@ static func _plank(ci: CanvasItem, theme: String, gap: float, w: float, pal: Arr
 	var l := gap + 76.0
 	var h := w * 0.5
 	ci.draw_rect(Rect2(a, -h + 12, l, w), Color(0, 0, 0, 0.45))
-	var body: String = {"desk": "ffd94f", "kids": "ff8a5c", "workshop": "c3cbd6", "breakfast": "e2b06c", "christmas": "b9743a", "garden": "b38a5c", "darkroom": "2a2426", "map": "8d96a5", "bath": "59c2cc"}.get(theme, pal[0])
+	var body: String = {"desk": "ffd94f", "kids": "ff8a5c", "workshop": "c3cbd6", "breakfast": "e2b06c", "christmas": "b9743a", "garden": "b38a5c", "darkroom": "2a2426", "map": "8d96a5", "bath": "59c2cc", "pool": "c9793f"}.get(theme, pal[0])
 	if theme in ["desk", "kids", "workshop", "breakfast"]:   # not always the same ruler
 		body = {"desk": ["ffd94f", "7fd0e8", "d9a566", "f2f2ee"], "kids": ["ff8a5c", "8ed16f", "b98cf0", "ffd94f"], "workshop": ["c3cbd6", "f0c23a", "9aa3b0", "d9a566"], "breakfast": ["e2b06c", "c98a4a", "f0dcae", "b5743a"]}[theme][look % 4]
 	ci.draw_rect(Rect2(a, -h, l, w), Color(body).darkened(0.35))
@@ -304,6 +330,13 @@ static func _plank(ci: CanvasItem, theme: String, gap: float, w: float, pal: Arr
 				ci.draw_polyline(zig, Color.WHITE, 6.0)
 		"garden":
 			for k in 3: ci.draw_line(Vector2(a + 6, -h + 32 + k * 32), Vector2(a + l - 6, -h + 32 + k * 32), Color(body).darkened(0.25), 4.0)
+		"pool":               # a piece of the rail, with diamonds
+			ci.draw_rect(Rect2(a + 3, h - 24, l - 6, 21), Color("2f9a5e"))
+			ci.draw_line(Vector2(a + 3, h - 25), Vector2(a + l - 3, h - 25), Color("5e2a12"), 5.0)
+			for k in 4: ci.draw_line(Vector2(a + 12 + k * 17, -h + 14 + k * 15), Vector2(a + l * 0.72 + k * 17, -h + 16 + k * 15), Color(0.42, 0.18, 0.08, 0.4), 4.0)
+			for k in 3:
+				var q := Vector2(a + l * (k * 2 + 1) / 6.0, -12.0)
+				ci.draw_colored_polygon(PackedVector2Array([q - Vector2(15, 0), q - Vector2(0, 9), q + Vector2(15, 0), q + Vector2(0, 9)]), Color("fff3d6"))
 		"bath":               # a big comb
 			ci.draw_rect(Rect2(a + 10, -h + 9, l - 20, 9), Color(1, 1, 1, 0.45))
 			for k in int((l - 30.0) / 13.0): ci.draw_line(Vector2(a + 18 + k * 13, -h + w * 0.42), Vector2(a + 18 + k * 13, h - 4), Color("1b6a76"), 5.0)

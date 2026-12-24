@@ -20,6 +20,8 @@ const SCATTER = {
 		["letterblock", 7, 46, 54, 0], ["crayon", 9, 20, 22, 78], ["puzzlepiece", 7, 38, 44, 0], ["domino", 6, 27, 29, 26], ["marble", 14, 18, 24, 0]],
 	bath = [["duckling", 3, 62, 74, 0], ["shampoo", 3, 56, 62, 72], ["toiletroll", 2, 78, 88, 0], ["plugchain", 2, 76, 84, 0], ["sponge", 3, 58, 64, 38], ["toothpaste", 3, 46, 52, 92],
 		["razor", 2, 38, 42, 82], ["soap", 4, 52, 60, 28], ["toothbrush", 4, 25, 28, 130], ["cottonbud", 7, 14, 16, 58], ["bathpearl", 10, 20, 26, 0]],
+	pool = [["crisps", 1, 104, 110, 48], ["peanutbowl", 1, 96, 104, 0], ["cuestick", 1, 23, 24, 450], ["cuestick", 2, 21, 23, 270], ["coaster", 2, 80, 88, 0], ["cueglove", 1, 74, 80, 36], ["poolball", 11, 60, 64, 0],
+		["baizebrush", 1, 50, 54, 84], ["chalk", 6, 44, 52, 0], ["coin", 6, 28, 34, 0], ["peanut", 9, 22, 26, 0]],
 }
 const HEROES = {
 	breakfast = [["fruitbowl", 200, 0], ["newspaper", 175, 60], ["toaster", 155, 90], ["teapot", 180, 0]],
@@ -30,11 +32,12 @@ const HEROES = {
 	darkroom = [["bigenlarger", 210, 60], ["trayrow", 155, 185], ["dryline", 150, 200], ["safelight", 160, 0]],
 	kids = [["brickcastle", 215, 0], ["teddy", 185, 60], ["woodtrain", 150, 210], ["dinosaur", 165, 100]],
 	bath = [["bigduck", 205, 0], ["towel", 170, 105], ["showerhead", 145, 145], ["bathscale", 185, 0]],
+	pool = [["ballrack", 225, 0], ["bigdrink", 180, 0], ["scoreboard", 160, 140], ["cuecase", 130, 220]],
 }
 const KIDS_THEME = {floor_a = "b98a5c", floor_b = "ab7d51", road = "57496f", road2 = "625380", edge = "ffffff", edge2 = "ff7fb2", dash = "ffeec2"}
 ## Kinds whose circle form should stay more or less upright.
 const UPRIGHT = ["newspaper", "nativity", "brickcastle", "fruitbowl", "teapot", "barszcz", "sleepcat", "letterblock", "floppy", "snowglobe", "waffles", "safelight",
-	"bigduck", "duckling", "bathscale"]
+	"bigduck", "duckling", "bathscale", "ballrack", "bigdrink", "poolball"]
 
 static var _ci: CanvasItem
 static var _base: Transform2D
@@ -2993,6 +2996,352 @@ static func _d_bathscale(_h: float, _s: int) -> void:
 	_arc(0, -41, 34, 3.5, 4.5, 4, "bfe8ee")
 	_bubbles(-72, 72, 15, 6, 1.0)
 
+# ================================================================ pool
+const BALLS = ["ffc91f", "2456c8", "e02f2f", "6a3aa8", "ff7f1f", "12854a", "8c1f34", "1c1c24"]
+## Numbered ball, 1-15; from 9 on with a white band.
+static func _pball(x: float, y: float, r: float, n: int, rot: float) -> void:
+	var c := Color(String(BALLS[(n - 1) % 8]))
+	var u := Vector2.from_angle(rot)
+	if n > 8:
+		_disc(x, y, r, "b9ad93")
+		_disc(x - r * 0.03, y - r * 0.05, r * 0.95, "fffaf0")
+		var p := PackedVector2Array()
+		for q: float in [0.0, PI]:
+			for i in 9:
+				p.append(Vector2(x, y) + Vector2.from_angle(rot + q - 0.62 + 1.24 * i / 8.0) * r * 0.97)
+		_poly(p, c)
+	else:
+		_disc(x, y, r, c.darkened(0.4))
+		_disc(x - r * 0.04, y - r * 0.06, r * 0.93, c)
+		_disc(x - r * 0.18, y - r * 0.2, r * 0.6, c.lightened(0.12))
+	_arc(x, y, r * 0.88, 0.1, 1.7, r * 0.16, "00000030")
+	var o := Vector2(x, y) + u.orthogonal() * r * 0.08
+	_disc(o.x, o.y, r * 0.46, "fffaf0")
+	_text(o.x, o.y - r * 0.01, str(n), r * (0.62 if n < 10 else 0.5), "1c1c24")
+	_oval(x - r * 0.46, y - r * 0.52, r * 0.24, r * 0.13, "ffffffe0", -0.75)
+
+static func _d_poolball(_h: float, s: int) -> void:
+	_shd(0, 0, 96, 1.6)
+	_pball(0, 0, 98, s % 15 + 1, fmod(s * 0.7, 1.0) - 0.5)
+	_arc(0, 0, 84, 0.5, 1.3, 7, "4fd08a50")   # the cloth shines back
+
+static func _d_chalk(_h: float, s: int) -> void:
+	var c := _pk(["2f86d8", "2f86d8", "d24a78", "27a08a"], s)
+	_poly(_blob(6, 10, 98, 0.05, 6, s), Color(c, 0.22))
+	_shb(-74, -74, 148, 148, 8, 1.8)
+	_box(-74, -74, 148, 148, c.darkened(0.5), 9)
+	_box(-73, -74, 146, 138, c.darkened(0.22), 9)
+	_box(-62, -63, 124, 116, c.lightened(0.06), 7)
+	_many(_v([-73, -30, -62, -30, -73, 20, -62, 20, 62, -30, 73, -30, 62, 20, 73, 20]), 5, "fff3d0")
+	_poly(_blob(0, -5, 47, 0.05, 4, s), c.darkened(0.2))
+	_poly(_blob(3, 0, 40, 0.05, 4, s), c.lightened(0.25))
+	_arc(0, -4, 34, 3.4, 4.6, 7, c.darkened(0.1))
+	for k in 7:
+		_disc(cos(k * 2.4 + s) * 84, sin(k * 2.4 + s) * 82, 3 + k % 3 * 2, c.lightened(0.15))
+
+static func _cue(x0: float, x1: float, w0: float, w1: float, wrap: Color) -> void:   # butt at x0, tip at x1
+	var l := x1 - x0
+	var y := func(k: float) -> float: return lerpf(w0, w1, k)
+	var part := func(a: float, b: float, c: Color) -> void:
+		var ya: float = y.call(a)
+		var yb: float = y.call(b)
+		_poly(_v([x0 + l * a, -ya, x0 + l * b, -yb, x0 + l * b, yb, x0 + l * a, ya]), c.darkened(0.35))
+		_poly(_v([x0 + l * a, -ya * 0.86, x0 + l * b, -yb * 0.86, x0 + l * b, yb * 0.5, x0 + l * a, ya * 0.5]), c)
+	_sh(_v([x0, -w0, x1, -w1, x1, w1, x0, w0]), 1.1)
+	part.call(0.0, 0.025, Color("2a2630"))
+	part.call(0.025, 0.12, Color("7a2f1c"))
+	part.call(0.12, 0.29, wrap)
+	part.call(0.29, 0.46, Color("7a2f1c"))
+	part.call(0.46, 0.475, Color("f2ead8"))
+	part.call(0.475, 0.965, Color("ecc68c"))
+	part.call(0.965, 0.985, Color("fbf6ea"))
+	part.call(0.985, 1.0, Color("2f86d8"))
+	for k in 4:   # inlaid points
+		var yk: float = y.call(0.3) * (-0.55 + k * 0.36)
+		_poly(_v([x0 + l * 0.295, yk - w0 * 0.14, x0 + l * (0.41 if k % 2 else 0.37), yk, x0 + l * 0.295, yk + w0 * 0.14]), "f0d9a0" if k % 2 == 0 else "1f1a22")
+	var m := PackedVector2Array()
+	for k in 16:
+		var a := 0.125 + k * 0.0108
+		var ya: float = y.call(a)
+		m.append_array([Vector2(x0 + l * a, -ya * 0.8), Vector2(x0 + l * (a + 0.004), ya * 0.8)])
+	_many(m, l * 0.0028, wrap.lightened(0.3))
+	_seg(x0 + l * 0.03, -float(y.call(0.0)) * 0.6, x0 + l * 0.96, -float(y.call(0.96)) * 0.55, w1 * 0.3, "ffffff90")
+
+static func _d_cuestick(h: float, s: int) -> void:
+	_cue(-h - 90, h + 96, 84, 42, _pk(["2b3f78", "3a3440", "27614a"], s))
+
+static func _pnut(x: float, y: float, r: float, rot: float) -> void:
+	var u := Vector2.from_angle(rot) * r * 0.44
+	for q: Array in [[0.56, "8a5a26"], [0.49, "d9a558"]]:
+		_disc(x - u.x, y - u.y, r * float(q[0]) * 1.03, q[1])
+		_disc(x + u.x, y + u.y, r * float(q[0]) * 0.93, q[1])
+	_disc(x, y, r * 0.38, "d9a558")
+	_disc(x - u.x - r * 0.1, y - u.y - r * 0.14, r * 0.2, "f2cf92")
+	_disc(x + u.x - r * 0.1, y + u.y - r * 0.12, r * 0.17, "f2cf92")
+
+static func _d_peanut(_h: float, _s: int) -> void:
+	_shc(-42, 0, 42, 0, 50, 1.0)
+	_pnut(0, 0, 97, 0)
+	_many(_v([-70, -20, -56, 26, -40, -34, -28, 30, 26, -30, 36, 26, 52, -26, 64, 16]), 5, "a8702e")
+
+static func _d_peanutbowl(_h: float, _s: int) -> void:
+	_shd(0, 0, 96, 1.7)
+	_disc(0, 0, 98, "5e3014")
+	_disc(-1, -2, 95, "b5713a")
+	_arc(-1, -2, 89, 2.9, 5.0, 6, "eab77c")
+	_disc(0, 0, 80, "5e3014")
+	_disc(1, 3, 77, "7d4622")
+	for k in 38:
+		var d := Vector2.from_angle(k * 2.4) * 66 * sqrt((37 - k) / 37.0)
+		_disc(d.x + 3, d.y + 5, 13, "00000028")
+		_pnut(d.x, d.y, 17, k * 1.3)
+
+static func _d_baizebrush(h: float, _s: int) -> void:
+	var x := h + 94.0
+	_shb(-x, -88, x * 2, 176, 30, 1.6)
+	var m := PackedVector2Array()
+	for k in 60:   # bristles stick out all round
+		var u := lerpf(-x + 20, x - 20, k / 59.0)
+		m.append_array([Vector2(u, -70), Vector2(u - 4 + k % 3 * 4, -96 + k % 2 * 5), Vector2(u, 70), Vector2(u - 4 + k % 3 * 4, 97 - k % 2 * 5)])
+	_many(m, 6, "2c2830")
+	_box(-x + 4, -80, x * 2 - 8, 162, "5e2a12", 34)
+	_box(-x + 7, -79, x * 2 - 14, 146, "a8562a", 30)
+	_box(-x + 26, -58, x * 2 - 52, 100, "8a4220", 24)
+	_box(-x + 28, -54, x * 2 - 56, 94, "c2733c", 22)
+	_seg(-x + 40, -68, x - 60, -68, 8, "ffffff70")
+	for q: float in [-1.0, 1.0]:
+		_screw(q * (x - 48), -6, 11, "e6bf5a")
+	_text(0, -6, "BRUSH", 46, "6e3014")
+
+static func _d_cueglove(h: float, s: int) -> void:
+	var x := h + 94.0
+	var c := _pk(["2d2f3c", "3a3f8c"], s)
+	var fingers := [[-46, -0.22, 0.96], [-8, 0.0, 1.0], [30, 0.16, 0.9]]
+	for f: Array in fingers:
+		var d := Vector2.from_angle(f[1]) * (x * float(f[2]) - 18)
+		_shc(x * 0.1, f[0], d.x, f[0] * 0.8 + d.y * 0.5, 19)
+	_shb(-x, -74, x * 1.3, 148, 34, 1.2)
+	for f: Array in fingers:
+		var d := Vector2.from_angle(f[1]) * (x * float(f[2]) - 18)
+		var ty: float = f[0] * 0.8 + d.y * 0.5
+		_cap(x * 0.05, f[0], d.x, ty, 21, c.darkened(0.4))
+		_cap(x * 0.05, f[0] - 2, d.x - 2, ty - 2, 17, c.lightened(0.08))
+		_disc(d.x, ty, 13, "f0c8a0")
+		_disc(d.x + 2, ty, 9, c.darkened(0.55))
+	_box(-x, -74, x * 1.3, 148, c.darkened(0.4), 36)
+	_box(-x + 3, -73, x * 1.3 - 8, 136, c.lightened(0.08), 32)
+	_slab(-x, -62, 44, 124, "e8485a", 12, 6)
+	_oval(-x * 0.2, 0, 32, 36, c.darkened(0.3))
+	_poly(_starp(-x * 0.2, 0, 24, 11, 5, -0.3), "ffd23c")
+	_many(_v([-x + 70, -62, x * 0.1, -58, -x + 70, 52, x * 0.1, 50]), 4, c.lightened(0.35))
+
+static func _d_coin(_h: float, s: int) -> void:
+	var gold := s % 3 != 0
+	var c := Color("e8b43c") if gold else Color("c6ced8")
+	_shd(0, 0, 96, 0.7)
+	_disc(0, 0, 97, c.darkened(0.45))
+	_disc(-1, -3, 93, c)
+	_ring(-1, -3, 78, 7, c.darkened(0.25))
+	_disc(-1, -3, 66, c.lightened(0.2))
+	_text(0, -4, ["1", "2", "5"][s % 3], 92, c.darkened(0.5))
+	_arc(-1, -3, 86, 3.3, 4.7, 8, c.lightened(0.7))
+
+static func _d_coaster(_h: float, s: int) -> void:
+	var c := _pk(["e0523c", "e8a02c", "2f6fb8"], s)
+	_shd(0, 0, 96, 0.7)
+	_disc(0, 0, 97, "a88458")
+	_disc(-1, -3, 95, "f7ecd2")
+	_disc(-1, -3, 84, c)
+	_disc(-1, -3, 62, "f7ecd2")
+	for k in 12:
+		var d := Vector2.from_angle(k * TAU / 12) * 73
+		_disc(d.x - 1, d.y - 3, 5, "f7ecd2")
+	_pball(-1, -3, 40, 8, 0.0)
+	_arc(14, 12, 70, 0.0, 4.9, 6, "7a502038")
+
+static func _d_crisps(h: float, _s: int) -> void:
+	var x := h + 92.0
+	var top := PackedVector2Array()
+	for k in 17:
+		top.append(Vector2(-x + 34 + (0 if k % 2 else 8), -88 + k * 11))
+	var bag := PackedVector2Array([Vector2(x - 6, 90), Vector2(x - 14, 40), Vector2(x - 6, -6), Vector2(x - 14, -50), Vector2(x - 6, -90)])
+	bag.append_array(top)
+	_sh(bag, 1.7)
+	_poly(bag, "8c1f34")
+	_poly(_scaled(bag, 0.955, Vector2(8, 0), Vector2(0, -2)), "e8433c")
+	_poly(_smooth([-x + 60, -76, x * 0.4, -68, x - 34, -80, x - 40, -52, 0, -44, -x + 56, -56]), "ff7a62")
+	_box(x - 32, -86, 24, 172, "c22c34", 2)
+	var m := PackedVector2Array()
+	for k in 4:
+		m.append_array([Vector2(x - 28 + k * 6, -82), Vector2(x - 28 + k * 6, 80)])
+	_many(m, 2, "ff9a80")
+	_oval(6, 0, x * 0.56, 46, "ffd23c")
+	_oval(6, -2, x * 0.53, 41, "fff0b0")
+	_text(6, -4, "CRISPS", 38, "c22c34")
+	_many(_v([-x * 0.3, 66, -x * 0.1, 58, x * 0.2, 72, x * 0.42, 62, -x * 0.45, -60, -x * 0.3, -52]), 4, "ffffff70")
+	for q: Array in [[-x + 30, -46, 24, 0.3], [-x + 26, 6, 27, 1.4], [-x + 32, 56, 24, 2.5]]:   # falling out
+		_oval(q[0] + 3, q[1] + 6, q[2], q[2] * 0.78, "00000030", q[3])
+		_oval(q[0], q[1], q[2], q[2] * 0.78, "c98a22", q[3])
+		_oval(q[0] - 1, q[1] - 2, q[2] * 0.88, q[2] * 0.66, "ffd564", q[3])
+		_arc(q[0], q[1], q[2] * 0.42, q[3], q[3] + 2.2, 3, "e0a432")
+		_disc(q[0] + 6, q[1] - 5, 2.4, "c98a22")
+
+static func _tri(r: float, q: float) -> PackedVector2Array:   # rounded triangle pointing up
+	var p := PackedVector2Array()
+	for k in 3:
+		var a := -PI / 2 + k * TAU / 3
+		for i in 9:
+			p.append(Vector2.from_angle(a) * r + Vector2.from_angle(a - PI / 3 + TAU / 3 * i / 8.0) * q)
+	return p
+
+static func _d_ballrack(_h: float, _s: int) -> void:
+	_at(0, 16)
+	var frame := _tri(70, 27)
+	_sh(frame, 1.2)
+	_poly(frame, "4a2210")
+	_poly(Transform2D(0, Vector2(-0.6, -1.4)) * _tri(70, 25.6), "a8562a")
+	_poly(Transform2D(0, Vector2(-0.6, -1.4)) * _tri(70, 23), "c9793f")
+	_poly(_tri(70, 18.5), "4a2210")
+	_poly(_tri(70, 17), "1f6a40")
+	_poly(Transform2D(0, Vector2(2, 4)) * _tri(66, 14), "17512f")
+	var order := [1, 11, 3, 6, 8, 14, 9, 4, 15, 2, 13, 10, 7, 12, 5]
+	var n := 0
+	var b := 15.1
+	for i in 5:
+		for j in i + 1:
+			var p := Vector2((j - i * 0.5) * 2 * b, -70 + i * b * 1.732)
+			_disc(p.x + 2, p.y + 4, b, "00000048")
+			_pball(p.x, p.y, b * 0.99, order[n], sin(n * 2.7) * 0.7)
+			n += 1
+	for k in 3:   # brass corners
+		var d := Vector2.from_angle(-PI / 2 + k * TAU / 3)
+		_arc(d.x * 70 - 0.6, d.y * 70 - 1.4, 22, d.angle() - 0.7, d.angle() + 0.7, 5, "8a6418")
+		_arc(d.x * 70 - 0.8, d.y * 70 - 1.8, 22, d.angle() - 0.66, d.angle() + 0.66, 3, "f0c95a")
+	_at()
+
+static func _d_bigdrink(_h: float, _s: int) -> void:
+	_shd(0, 0, 97, 0.5)
+	_disc(0, 0, 98, "8a6538")   # cork coaster
+	_disc(-1, -2, 96, "d2a56a")
+	for k in 46:
+		var d := Vector2.from_angle(k * 2.4) * (77 + fmod(k * 7.7, 16.0))
+		_disc(d.x, d.y, 1.8 + k % 3 * 0.7, "a87c44")
+	_ring(-1, -2, 91, 2.5, "b5874c")
+	_shd(0, -2, 68, 2.4)
+	_disc(0, -2, 71, "8fb8c4")
+	_disc(-1, -4, 68, "e6f6fa")
+	_disc(0, -3, 61, "5a2412")   # cola
+	_disc(-2, -6, 57, "8a3c1c")
+	_arc(0, -3, 59, 0.2, 2.6, 3, "d98a4a")
+	for q: Array in [[-24, -26, 0.4, 30], [18, 18, -0.3, 32], [-22, 22, 1.0, 26]]:   # ice
+		_cur = _base * Transform2D(q[2], Vector2(q[0], q[1]))
+		_ci.draw_set_transform_matrix(_cur)
+		var w := float(q[3])
+		_box(-w * 0.5, -w * 0.5, w, w, "bfe2ee90", 6)
+		_box(-w * 0.5 + 2, -w * 0.5 + 2, w - 5, w - 5, "f2fcffb0", 5)
+		_seg(-w * 0.3, -w * 0.28, w * 0.18, -w * 0.28, 3, "ffffff")
+	_at()
+	for k in 16:   # fizz
+		var d := Vector2.from_angle(k * 2.4 + 0.5) * (12 + fmod(k * 9.1, 40.0))
+		_ring(d.x, d.y - 4, 1.8 + k % 3, 1, "ffd9b0")
+	# lemon on the rim
+	_shd(44, -44, 26, 1.0)
+	_disc(44, -46, 28, "d99a14")
+	_disc(44, -46, 26, "ffd93c")
+	_disc(44, -46, 22, "fff6c4")
+	for k in 8:
+		_at(44, -46, k * TAU / 8)
+		_poly(_v([3, 0, 18, -6.2, 20, 0, 18, 6.2]), "ffe266")
+	_at()
+	# striped straw
+	_shc(-8, -10, -62, -66, 6, 1.6)
+	_cap(-8, -10, -62, -66, 7, "b8303a")
+	_cap(-8, -10, -62, -66, 5.6, "ffffff")
+	for k in 6:
+		var p := Vector2(-14, -16).lerp(Vector2(-58, -62), k / 5.0)
+		_seg(p.x - 4, p.y + 2, p.x + 2, p.y + 4.5, 4.4, "e8433c")
+	_disc(-63, -67, 4, "6a1a22")
+	_arc(-1, -4, 65, 3.3, 4.3, 5, "ffffff")
+	_arc(-1, -4, 65, 0.6, 1.2, 4, "ffffffa0")
+
+static func _d_scoreboard(h: float, _s: int) -> void:
+	var x := h + 94.0
+	_shb(-x, -92, x * 2, 184, 12, 1.6)
+	_box(-x, -92, x * 2, 184, "4a2210", 14)
+	_box(-x + 2, -91, x * 2 - 4, 176, "a8562a", 13)
+	_box(-x + 6, -88, x * 2 - 12, 7, "dc9a60", 3)
+	_box(-x + 15, -74, x * 2 - 30, 92, "4a2210", 6)
+	_box(-x + 18, -70, x * 2 - 36, 86, "2a3a36", 5)
+	_box(-x + 40, -60, 60, 40, "3a4d4830", 10)
+	_text(-x * 0.48, -50, "PLAYER 1", 19, "f4f1e6")
+	_text(x * 0.48, -50, "PLAYER 2", 19, "f4f1e6")
+	_many(_v([0, -64, 0, 10]), 3, "f4f1e6b0")
+	_many(_v([-x * 0.82, -36, -x * 0.14, -37, x * 0.14, -37, x * 0.82, -36]), 2.5, "f4f1e680")
+	for q in 2:   # chalk tallies
+		var m := PackedVector2Array()
+		for k in [7, 4][q]:
+			var g := int(k / 5.0)
+			var px: float = [-x * 0.76, x * 0.24][q] + (k - g * 5) * 13 + g * 74
+			if k % 5 == 4:
+				m.append_array([Vector2(px - 60, 2), Vector2(px - 6, -24)])
+			else:
+				m.append_array([Vector2(px, -27), Vector2(px + 1.5, 4)])
+		_many(m, 5, ["ffd98a", "9fe0f0"][q])
+	for r in 2:   # number rails with brass pointers
+		var y := 28.0 + r * 28
+		_box(-x + 18, y, x * 2 - 36, 23, "4a2210", 4)
+		_box(-x + 20, y + 1.5, x * 2 - 40, 19, "f7ecd2", 3)
+		for k in 11:
+			_text(lerpf(-x + 34, x - 34, k / 10.0), y + 11, str(k * (10 if r == 0 else 1)), 12.5, "5e2a12")
+		var px := lerpf(-x + 34, x - 34, [0.4, 0.7][r])
+		_shb(px - 11, y - 4, 22, 31, 4, 0.5)
+		_ring(px, y + 11, 13, 7, "8a6418")
+		_ring(px - 0.5, y + 10, 13, 4.5, "f7d060")
+	for q: float in [-1.0, 1.0]:
+		_screw(q * (x - 9), -80, 5, "f0c95a")
+		_screw(q * (x - 9), 78, 5, "f0c95a")
+	_shc(x * 0.52, 12, x * 0.68, 9, 4, 0.8)
+	_rod(x * 0.52, 12, x * 0.68, 9, 4.5, "ffffff")
+
+static func _d_cuecase(h: float, _s: int) -> void:
+	var x := h + 94.0
+	_shb(-x, -92, x * 2, 184, 16, 1.7)
+	_box(-x, -92, x * 2, 184, "14141a", 18)
+	_box(-x + 2, -91, x * 2 - 4, 176, "3a3644", 16)
+	_seg(-x + 14, -84, x - 14, -84, 3, "7a7488")
+	_seg(-x, -2, x, -2, 7, "14141a")   # hinge between lid and tray
+	var stitch := PackedVector2Array()
+	for k in int(x / 9.0):
+		stitch.append_array([Vector2(-x + 12 + k * 18, -79), Vector2(-x + 20 + k * 18, -79), Vector2(-x + 12 + k * 18, 77), Vector2(-x + 20 + k * 18, 77)])
+	_many(stitch, 2.5, "c9b48a")
+	_box(-x + 12, -73, x * 2 - 24, 64, "6e1428", 8)   # quilted lid
+	_box(-x + 14, -71, x * 2 - 28, 60, "9c2440", 7)
+	var m := PackedVector2Array()
+	for k in int((x * 2 - 80) / 28.0):
+		var px := -x + 24 + k * 28
+		m.append_array([Vector2(px, -68), Vector2(px + 26, -14), Vector2(px + 26, -68), Vector2(px, -14)])
+	_many(m, 2, "6e1428")
+	_box(-x + 12, 6, x * 2 - 24, 66, "5a0f20", 8)
+	_box(-x + 14, 9, x * 2 - 28, 61, "b52c4c", 7)
+	for q in 2:
+		_cap(-x + 32, 24 + q * 30, x - 36, 24 + q * 30, 12, "7a1830")
+	# the butt and the shaft
+	_poly(_v([-x + 30, 15, x - 90, 18, x - 90, 30, -x + 30, 33]), "3e160c")
+	_poly(_v([-x + 30, 16, x - 90, 19, x - 90, 27, -x + 30, 29]), "8c3a20")
+	_poly(_v([-x + 90, 16.5, -x + 210, 17.5, -x + 210, 28.5, -x + 90, 30]), "2b4a8c")
+	for k in 4:
+		_poly(_v([-x + 214, 19 + k * 2.4, -x + 270 + k % 2 * 24, 22 + k, -x + 214, 21 + k * 2.4]), "f2d79a")
+	_box(x - 92, 18, 12, 12, "e6bf5a", 2)
+	_poly(_v([-x + 36, 46, x - 50, 49, x - 50, 58, -x + 36, 62]), "9a6a34")
+	_poly(_v([-x + 36, 47, x - 50, 50, x - 50, 55, -x + 36, 58]), "f0cf98")
+	_box(x - 52, 48.5, 11, 10, "ffffff", 2)
+	_box(x - 42, 48.5, 6, 10, "2f86d8", 2)
+	_box(-x + 28, 45, 12, 18, "e6bf5a", 2)
+	for q: float in [-0.6, 0.6]:   # latches, handle
+		_slab(q * x - 14, 76, 28, 15, "e6bf5a", 3, 3)
+	_box(-28, 81, 56, 11, "14141a", 5)
+	_box(-24, 82, 48, 6, "6a6478", 3)
+
 # ================================================================ table dressing
 static func _rnd(g: RandomNumberGenerator, t: Rect2, m := 60.0) -> Vector2:
 	return Vector2(g.randf_range(t.position.x + m, t.end.x - m), g.randf_range(t.position.y + m, t.end.y - m))
@@ -3339,6 +3688,40 @@ static func decals(ci: CanvasItem, theme: String, table: Rect2, seed: int) -> vo
 				_path(Transform2D(0, Vector2(3, 5)) * c, 24, "2f7f9040")
 				_path(c, 23, "f8ffff")
 				_path(c, 7, "f0587c")
+		"pool":
+			var line := "eafff080"
+			var bx := o.x + s.x * 0.25   # baulk line and the D
+			_seg(bx, o.y + 44, bx, o.y + s.y - 44, 7, line)
+			ci.draw_arc(Vector2(bx, o.y + s.y * 0.5), 440, PI * 0.5, PI * 1.5, 60, Color(line), 7)
+			for q: Array in [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5], [0.25, 0.343], [0.25, 0.657]]:
+				_disc(o.x + s.x * q[0], o.y + s.y * q[1], 15, "10402680")
+				_disc(o.x + s.x * q[0], o.y + s.y * q[1], 10, "f4fff8c0")
+			for k in 9:   # chalk smudges
+				var p := _rnd(g, t, 200)
+				var c := _pk(["8fc4f060", "8fc4f060", "f0a0c050"], k)
+				_poly(_blob(p.x, p.y, g.randf_range(30, 64), 0.16, 5, k), c)
+				for i in 7:
+					_disc(p.x + g.randf_range(-90, 90), p.y + g.randf_range(-70, 70), g.randf_range(4, 10), c)
+			var tr := PackedVector2Array()   # how the last shots ran: off the cushions
+			for k in 4:
+				var p := _rnd(g, t, 400)
+				var d := Vector2.from_angle(g.randf_range(0.3, 1.2) + k * PI / 2)
+				for i in 90:
+					var q := p + d * 26
+					if q.x < o.x + 70 or q.x > o.x + s.x - 70: d.x = -d.x
+					if q.y < o.y + 70 or q.y > o.y + s.y - 70: d.y = -d.y
+					q = p + d * 26
+					if i % 2 == 0: tr.append_array([p, q])
+					p = q
+			_many(tr, 6, "d8ffe838")
+			for k in 7:   # where the cue ball jumped: little half moons
+				var p := _rnd(g, t, 200)
+				_arc(p.x, p.y, 20, k, k + 2.2, 6, "17553260")
+			for k in 2:
+				_cupring(_rnd(g, t, 260), 92, Color("17553290"), g)
+			_crumbs(g, t, 9, 12, 120, 8, ["f2cf9290", "c98a4a90"])
+			for q: Array in [[0.64, 0.955, "8 BALL: LEFT SIDE!", -0.02], [0.13, 0.9, "NO DANCING", 0.05]]:
+				_text(o.x + s.x * q[0], o.y + s.y * q[1], q[2], 60, "ffffff48", q[3])
 	ci.draw_set_transform(Vector2.ZERO)
 	_ci = null
 
@@ -3474,5 +3857,73 @@ static func bath_table(ci: CanvasItem, table: Rect2) -> void:
 		if absf(p.x - b.get_center().x) > b.size.x * 0.5 - 130 and absf(p.y - b.get_center().y) > b.size.y * 0.5 - 130:
 			p = p.lerp(b.get_center(), 0.16)
 		_bubbles(p.x, p.y, g.randf_range(40, 74), 9, a)
+	ci.draw_set_transform(Vector2.ZERO)
+	_ci = null
+
+const POCKETS = [Vector2(20, 20), Vector2(2200, -8), Vector2(4380, 20), Vector2(20, 2780), Vector2(2200, 2808), Vector2(4380, 2780)]
+const POCKET_R = 108.0
+## Green cloth, rubber cushions, a wooden frame with inlaid diamonds and six pockets.
+static func pool_table(ci: CanvasItem, table: Rect2) -> void:
+	_begin(ci, Transform2D())
+	var s := table.size
+	var o := table.position
+	_box(o.x - 150, o.y - 150, s.x + 300, s.y + 300, "35170a", 120)
+	_box(o.x - 144, o.y - 146, s.x + 288, s.y + 284, "8a4722", 114)
+	_box(o.x - 132, o.y - 134, s.x + 264, s.y + 262, "a5582c", 104)
+	var g := RandomNumberGenerator.new()
+	g.seed = 9
+	var grain := PackedVector2Array()
+	for k in 90:
+		var a := g.randf_range(-60, s.x - 500)
+		var b := g.randf_range(-60, s.y - 420)
+		var d := g.randf_range(-124, -34)
+		var e := g.randf_range(34, 120)
+		grain.append_array([o + Vector2(a, d), o + Vector2(a + g.randf_range(160, 520), d + 3), o + Vector2(a, s.y + e), o + Vector2(a + g.randf_range(160, 520), s.y + e + 3)])
+		grain.append_array([o + Vector2(d, b), o + Vector2(d + 3, b + g.randf_range(160, 420)), o + Vector2(s.x + e, b), o + Vector2(s.x + e + 3, b + g.randf_range(160, 420))])
+	_many(grain, 5, "6e341650")
+	for k in range(1, 8):   # diamonds
+		if k != 4:
+			for y: float in [-84.0, s.y + 84.0]:
+				_poly(PackedVector2Array([o + Vector2(k * s.x / 8 - 24, y), o + Vector2(k * s.x / 8, y - 13), o + Vector2(k * s.x / 8 + 24, y), o + Vector2(k * s.x / 8, y + 13)]), "fff3d6")
+		if k < 4:
+			for x: float in [-84.0, s.x + 84.0]:
+				_poly(PackedVector2Array([o + Vector2(x - 13, k * s.y / 4), o + Vector2(x, k * s.y / 4 - 24), o + Vector2(x + 13, k * s.y / 4), o + Vector2(x, k * s.y / 4 + 24)]), "fff3d6")
+	_box(o.x - 34, o.y - 34, s.x + 68, s.y + 68, "3e1c0c", 10)
+	ci.draw_rect(table.grow(26), Color("1f7a48"))   # cushion tops
+	var c := 34.0
+	ci.draw_rect(table.grow(-c), Color("2f9a5e"))
+	for k in 6:   # the lamp above the middle
+		_oval(o.x + s.x * 0.5, o.y + s.y * 0.5, s.x * (0.5 - k * 0.06), s.y * (0.5 - k * 0.06), "7fe0a010")
+	var inner := table.grow(-c)
+	ci.draw_rect(Rect2(inner.position, Vector2(inner.size.x, 26)), Color(0, 0.1, 0.05, 0.32))
+	ci.draw_rect(Rect2(inner.position + Vector2(0, 26), Vector2(18, inner.size.y - 26)), Color(0, 0.1, 0.05, 0.28))
+	ci.draw_rect(inner, Color("5fc48a"), false, 5)
+	var nap := PackedVector2Array()
+	for k in 900:
+		var p := inner.position + Vector2(g.randf() * (inner.size.x - 40), g.randf() * (inner.size.y - 10))
+		nap.append_array([p, p + Vector2(g.randf_range(12, 36), 2)])
+	_many(nap, 4, "1d6f4238")
+	for q: Vector2 in POCKETS:
+		var p := o + q
+		var mid := q.x > 1000 and q.x < 3400
+		if not mid:   # brass corner
+			var d := (table.get_center() - p).normalized()
+			_disc(p.x - d.x * 14, p.y - d.y * 14, POCKET_R + 36, "8a6418")
+			_disc(p.x - d.x * 16, p.y - d.y * 17, POCKET_R + 31, "e6bf5a")
+		_disc(p.x, p.y, POCKET_R + 17, "2a1208")
+		_disc(p.x - 1, p.y - 2, POCKET_R + 13, "5e4030")
+		var st := PackedVector2Array()
+		for k in 30:
+			var d := Vector2.from_angle(k * TAU / 30)
+			st.append_array([p + d * (POCKET_R + 4), p + d * (POCKET_R + 10)])
+		_many(st, 3, "d2a56a")
+		_disc(p.x, p.y, POCKET_R, "0c0a0e")
+		_disc(p.x + 8, p.y + 14, POCKET_R - 18, "1c181f")
+		var net := PackedVector2Array()
+		for k in 9:
+			var h := -72.0 + k * 18
+			var w := sqrt(maxf(0.0, 78.0 * 78.0 - h * h))
+			net.append_array([p + Vector2(8 + h, 14 - w), p + Vector2(8 + h, 14 + w), p + Vector2(8 - w, 14 + h), p + Vector2(8 + w, 14 + h)])
+		_many(net, 3, "3a333e")
 	ci.draw_set_transform(Vector2.ZERO)
 	_ci = null

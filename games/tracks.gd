@@ -64,6 +64,11 @@ const DEFS = [
 		cp = [Vector2(1850, 2480), Vector2(1250, 2480), Vector2(600, 2400), Vector2(280, 2000), Vector2(290, 1300), Vector2(290, 640), Vector2(650, 280), Vector2(1130, 340), Vector2(1330, 800), Vector2(1310, 1300), Vector2(1490, 1740), Vector2(1950, 1850), Vector2(2370, 1580), Vector2(2515, 1130), Vector2(2520, 640), Vector2(2860, 255), Vector2(3400, 245), Vector2(3900, 265), Vector2(4195, 640), Vector2(4200, 1200), Vector2(4170, 1750), Vector2(4060, 2270), Vector2(3680, 2500), Vector2(3330, 2280), Vector2(3130, 1950), Vector2(2780, 1960), Vector2(2560, 2290), Vector2(2280, 2470)],
 		scatter = [], small = ["bathpearl"],
 	},
+	{
+		name = "POOL TABLE", theme = "pool", width = 240.0, rng = 4,   # a curl in the middle: crosses over itself once
+		cp = [Vector2(2500, 2440), Vector2(3150, 2450), Vector2(3780, 2400), Vector2(4120, 2000), Vector2(4110, 1400), Vector2(4120, 780), Vector2(3780, 380), Vector2(3100, 340), Vector2(2400, 390), Vector2(1700, 330), Vector2(1000, 340), Vector2(480, 460), Vector2(285, 950), Vector2(300, 1500), Vector2(480, 1950), Vector2(890, 2090), Vector2(1350, 1950), Vector2(1900, 1760), Vector2(2600, 1790), Vector2(3170, 1690), Vector2(3420, 1300), Vector2(3200, 960), Vector2(2600, 890), Vector2(1950, 880), Vector2(1370, 960), Vector2(1140, 1350), Vector2(1350, 1950), Vector2(1700, 2360)],
+		scatter = [], small = ["coin", "peanut"],
+	},
 ]
 ## Real roads: counts are for a table of MAP_AREA and grow with it, up to MAP_MAX things in all.
 const MAP_SCATTER = [["pond", 2, 130, 190, 0], ["flats", 4, 85, 110, 0], ["house", 16, 50, 64, 0], ["toycar", 8, 27, 29, 30],
@@ -196,6 +201,8 @@ static func _build(d: Dictionary) -> Dictionary:
 	var t := {own = String(d.name).begins_with("MY "), name = d.name, theme = d.theme, pts = pts, width = d.width, table = d.get("table", TABLE), obstacles = [], puddles = [], items = [], map = d.get("map", {}), keep = []}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = d.rng
+	if d.theme == "pool":   # nothing covers a pocket
+		for p: Vector2 in Props.POCKETS: t.keep.append({a = p, b = p, r = Props.POCKET_R + 20.0})
 	t.items = _items(pts)
 	_puddles(t, rng)
 	_edge_obstacles(t, d.small, rng)

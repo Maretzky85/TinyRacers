@@ -25,6 +25,7 @@ const THEMES = {
 	garden = {floor_a = "8d8478", floor_b = "7d7468", road = "7b6553", road2 = "866f5c", edge = "4c3a2a", edge2 = "d9d3c6", dash = "f7e6bf"},
 	darkroom = {floor_a = "3a1512", floor_b = "30110f", road = "39363c", road2 = "444047", edge = "120d0c", edge2 = "f3d9bd", dash = "f6e2cc"},
 	bath = {floor_a = "7f9aa8", floor_b = "6f8a99", road = "393d4b", road2 = "444858", edge = "ffffff", edge2 = "14a3b4", dash = "dff7ff"},
+	pool = {floor_a = "4a3550", floor_b = "433049", road = "37333f", road2 = "423d4b", edge = "fff3d6", edge2 = "d8372f", dash = "ffe6a8"},
 	map = {floor_a = "7a5a40", floor_b = "6c4f38", road = "4a4e57", road2 = "545963", edge = "cfc8b8", edge2 = "ffffff", dash = "ffffff"},
 }
 var _th: Dictionary
@@ -234,6 +235,8 @@ func _table() -> void:
 			_table_darkroom(tb)
 		"bath":
 			Props.bath_table(self, tb)
+		"pool":
+			Props.pool_table(self, tb)
 
 ## Light wooden desk with a big desk mat; the print on the mat is source code.
 func _table_desk(tb: Rect2) -> void:
@@ -858,6 +861,9 @@ func _puddle(p: Dictionary) -> void:
 		"bath":
 			base = Color("8fdcf7") if slip else Color("f6fffd")
 			rim = Color("2f8fc4") if slip else Color("4f9f98")
+		"pool":
+			base = Color("a8541f") if slip else Color("5aa6ea")
+			rim = Color("f0b070") if slip else Color("1f5a9c")
 		"map", "garden":
 			base = Color("63b9ee") if slip else Color("7a4f2a")
 			rim = Color("2f7fc0") if slip else Color("4b2e16")
@@ -893,6 +899,21 @@ func _puddle(p: Dictionary) -> void:
 				sw.append(c + Vector2.from_angle(ph + k * 0.33) * r * (0.08 + 0.019 * k))
 			draw_polyline(sw, Color("9fe0d6"), 15)
 			draw_polyline(sw, Color("f0587c"), 6)
+	elif track.theme == "pool":
+		if slip:   # spilled cola with ice cubes
+			for k in 3:
+				draw_set_transform(c + Vector2.from_angle(ph + k * 2.1) * r * 0.42, ph + k * 1.3)
+				_box(Rect2(-13, -13, 26, 26), Color(0.8, 0.94, 1.0, 0.75), 6)
+				draw_line(Vector2(-7, -7), Vector2(5, -7), Color.WHITE, 4.0)
+			draw_set_transform(Vector2.ZERO)
+		else:      # a heap of crushed chalk
+			for k in 12:
+				var q := c + Vector2.from_angle(ph + k * 2.4) * r * (0.12 + 0.068 * k)
+				draw_set_transform(q, k * 1.1)
+				_box(Rect2(-9, -8, 20, 19), rim, 4)
+				_box(Rect2(-9, -9, 18, 17), Color("8cc8fa") if k % 2 else Color("3f8fdc"), 4)
+			draw_set_transform(Vector2.ZERO)
+			return
 	elif not slip:
 		for k in 6:   # pips / lumps
 			_disc(c + Vector2.from_angle(ph + k * 2.4) * r * (0.2 + 0.1 * k), 5, rim)
