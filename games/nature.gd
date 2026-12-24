@@ -307,6 +307,9 @@ func _stamp(reg: Rect2, c: Vector2, s: Vector2, ang: float, flip: bool) -> void:
 	var cell := Vector2i(c / CELL)
 	if not _cells.has(cell):
 		_cells[cell] = []
+	if ATLAS.lamp.has(reg):   # for night races
+		if not track.has("lamps"): track.lamps = PackedVector2Array()
+		track.lamps.append(c - Vector2(0, s.y * 0.35))
 	_count += 1
 	var v := _g.randf_range(0.93, 1.03)
 	_cells[cell].append([c.y + (s.y * 0.4 if ang == 0.0 else 0.0), _count, reg, c, s, ang, flip, Color(v, v, v)])

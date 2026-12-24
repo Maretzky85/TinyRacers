@@ -5,6 +5,7 @@ extends Minigame
 const Tracks = preload("res://games/tracks.gd")
 const TrackArt = preload("res://games/track_art.gd")
 const Nature = preload("res://games/nature.gd")
+const Night = preload("res://games/night.gd")
 const Hazards = preload("res://games/hazards.gd")
 var haz: Node2D                 # trams, sprinkler, enlarger flash...
 const PTS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
@@ -36,6 +37,7 @@ var back_t: Array[float] = []   # just returned: show the name
 var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
+var night := false              # opts.night = 1 / 0 forces it
 var luck := true                # opts.luck = 0 turns off events, wild presents and bonus stars
 var charm: Array[bool] = []     # Lucky Charm chosen in the lobby
 var star_t: Array[float] = []   # invincible
@@ -118,12 +120,17 @@ func _ready() -> void:
 		var side := _dir(k).orthogonal()
 		for o in [-0.27, 0.0, 0.27]:
 			boxes.append({"pos": pts[k] + side * o * float(trk.width), "t": 0.0})
+	night = trk.theme != "darkroom" and str(opts.get("night", 1 if Opt.on("night") and randf() < 0.25 else 0)) == "1"
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	Painter.make(hud, _draw_hud)
+	if night:
+		var dark := Night.new()
+		dark.race = self
+		add_child(dark)
 	Sfx.play_music("race")
 	_start_round(0)
 	cam.position = _cam_target()
@@ -950,7 +957,7 @@ func _draw_hud(ci: Node2D) -> void:
 		var left := ceili((2.4 if round_no == 1 else 1.5) - st_t)
 		text(ci, Vector2(960, 420), str(maxi(left, 1)), 220, Color("ffe66b"))
 		if round_no == 1:
-			text(ci, Vector2(960, 200), trk.name, 80)
+			text(ci, Vector2(960, 200), trk.name + (" BY NIGHT" if night else ""), 80)
 			text(ci, Vector2(960, 940), "Keep up! Falling off the screen costs a heart.", 48)
 		else:
 			text(ci, Vector2(960, 200), "ROUND %d" % round_no if jackpot == 1 else "JACKPOT ROUND: DOUBLE POINTS!", 64 if jackpot == 1 else 84, Color.WHITE if jackpot == 1 else Color("ffe66b"))
