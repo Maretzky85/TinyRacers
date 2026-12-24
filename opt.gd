@@ -1,0 +1,31 @@
+extends Node
+## Extras the players can switch on and off (menu: EXTRAS). Use Opt.on("id"). Saved in user://extras.cfg.
+const PATH = "user://extras.cfg"
+const DEFS = [   # id, label, what it does, on by default
+	["luck", "LUCKY EVENTS", "Cat, swaps, jackpots, bonus stars", true],
+	["hazards", "MOVING HAZARDS", "Trams, sprinkler, toast, trains...", true],
+	["flash", "ENLARGER FLASH", "Darkroom: everybody is blinded for a second", true],
+]
+var values := {}
+var save := true
+
+func _ready() -> void:
+	defaults()
+	# Test runs (headless or tools/) must not depend on, or change, what the players chose.
+	save = DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().is_empty()
+	var c := ConfigFile.new()
+	if save and c.load(PATH) == OK:
+		for d in DEFS: values[d[0]] = bool(c.get_value("extras", d[0], d[3]))
+
+func defaults() -> void:
+	for d in DEFS: values[d[0]] = d[3]
+
+func on(id: String) -> bool:
+	return values.get(id, false)
+
+func toggle(id: String) -> void:
+	values[id] = not on(id)
+	if not save: return
+	var c := ConfigFile.new()
+	for k in values: c.set_value("extras", k, values[k])
+	c.save(PATH)

@@ -8,6 +8,7 @@ config/features=PackedStringArray("4.8", "GL Compatibility")
 [autoload]
 Players="*res://players.gd"
 Sfx="*res://sfx.gd"
+Opt="*res://opt.gd"
 
 [display]
 window/size/viewport_width=1920

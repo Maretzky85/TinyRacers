@@ -75,7 +75,7 @@ func _ready() -> void:
 	trk = Features.decorate(Tracks.get_track(ti if ti >= 0 else randi() % Tracks.count()))
 	target = int(str(opts.get("target", 9)))
 	rounds = int(str(opts.get("rounds", 0)))
-	luck = str(opts.get("luck", 1)) != "0"
+	luck = str(opts.get("luck", 1)) != "0" and Opt.on("luck")
 	pts = trk.pts
 	np = pts.size()
 	var art = TrackArt.new()
@@ -95,9 +95,10 @@ func _ready() -> void:
 	once.call(Features.draw_jumps, 1)
 	Painter.make(self, func(ci): Features.draw_sliding(ci, trk, clock), 1)
 	Painter.make(self, _draw_ground, 1)
-	haz = Hazards.new()
-	haz.race = self
-	add_child(haz)
+	if Opt.on("hazards"):
+		haz = Hazards.new()
+		haz.race = self
+		add_child(haz)
 	once.call(Features.draw_deck_shadow, 2)
 	once.call(Features.draw_deck, 4)
 	for i in n:
@@ -140,7 +141,7 @@ func _start_ok(k: int) -> bool:
 	return trk.over.is_empty() or posmod(k + 24 - trk.over.mid, np) > 48
 
 func _start_round(from: int) -> void:
-	haz.reset()
+	if Opt.on("hazards"): haz.reset()
 	round_no += 1
 	start_i = from
 	for step in 60:   # don't start in the middle of a corner
@@ -381,7 +382,7 @@ func _race(dt: float) -> void:
 					_puff((cars[a].position + cars[b].position) * 0.5, 4, Color(1, 1, 0.8, 0.9), 120)
 					shake = maxf(shake, minf(hit / 60.0, 9.0))
 	_items(dt)
-	haz.step(dt)
+	if Opt.on("hazards"): haz.step(dt)
 	# Elimination: off the screen
 	var v := _view().grow(26.0)
 	var gone := _alive().filter(func(i): return fall_t[i] <= 0.0 and not v.has_point(cars[i].position) and i != lead)
@@ -908,7 +909,7 @@ func _heart(ci: CanvasItem, p: Vector2, c: Color) -> void:
 	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-10.5, 0), p + Vector2(10.5, 0), p + Vector2(0, 11)]), c)
 
 func _draw_hud(ci: Node2D) -> void:
-	haz.overlay(ci)
+	if Opt.on("hazards"): haz.overlay(ci)
 	var w := 300.0
 	var x0 := 960.0 - (w + 16.0) * n * 0.5 + 8.0
 	for i in n:

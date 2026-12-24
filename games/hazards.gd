@@ -152,7 +152,7 @@ func step(dt: float) -> void:
 		d.t += dt
 		d.p.y += d.v * dt
 	lens = lens.filter(func(d): return d.t < 2.4)
-	if trk.theme == "darkroom": _expose(dt)
+	if trk.theme == "darkroom" and Opt.on("flash"): _expose(dt)
 
 func _cross(c: Dictionary, dt: float) -> void:
 	c.t += dt

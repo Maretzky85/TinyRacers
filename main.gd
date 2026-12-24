@@ -37,6 +37,7 @@ func _ready() -> void:
 	for g in ["sumo", "bombtag"]:
 		if ResourceLoader.exists("res://games/%s.gd" % g): entries.append(g)
 	entries.append("music")
+	entries.append("extras")
 	entries.append("quit")
 	Sfx.play_music("menu")
 
@@ -49,6 +50,7 @@ func _physics_process(dt: float) -> void:
 	match state:
 		"lobby": _lobby()
 		"menu": _menu()
+		"extras": _extras()
 		"play":
 			if paused:
 				if Players.any_just("back"):
@@ -139,9 +141,31 @@ func _menu() -> void:
 			_choose(entries[sel])
 			return
 
+const EXTRA_COLS = 2
+var extra_sel := 0
+
+func _extras() -> void:
+	if t < 0.2: return
+	var c: int = Opt.DEFS.size()
+	for j in joined:
+		var s := Players.get_state(j.dev)
+		if s.ny_just != 0 or s.nx_just != 0:
+			var to := extra_sel + int(s.ny_just) * EXTRA_COLS + (int(s.nx_just) if s.ny_just == 0 else 0)
+			if to >= 0 and to < c: extra_sel = to
+			Sfx.play("bump", -8)
+		if s.action_just:
+			Opt.toggle(Opt.DEFS[extra_sel][0])
+			Sfx.play("pick")
+		if s.back_just:
+			_go("menu")
+			return
+
 func _choose(id: String) -> void:
 	if id == "quit":
 		get_tree().quit()
+		return
+	if id == "extras":
+		_go("extras")
 		return
 	if id == "music":
 		Sfx.juke_step(1)
@@ -240,6 +264,7 @@ func _draw_ui(ci: Node2D) -> void:
 	match state:
 		"lobby": _draw_lobby(ci)
 		"menu": _draw_menu(ci)
+		"extras": _draw_extras(ci)
 		"result": _draw_result(ci)
 		"play":
 			if paused:
@@ -296,6 +321,9 @@ func _draw_menu(ci: Node2D) -> void:
 				ttl = "MINIGAME MIX"
 				sub = "< %d games >  last one counts double" % MIXES[mix_sel]
 			"quit": ttl = "QUIT"
+			"extras":
+				ttl = "EXTRAS"
+				sub = "switch things on and off"
 			"music":
 				ttl = "JUKEBOX"
 				sub = "< %s >" % Sfx.juke_name()
@@ -310,6 +338,24 @@ func _draw_menu(ci: Node2D) -> void:
 			Minigame.text(ci, r.get_center() + Vector2(0, -20), ttl, 46)
 			Minigame.text(ci, r.get_center() + Vector2(0, 30), sub, 28, Color("ffeeb0"))
 	Minigame.text(ci, Vector2(960, 1040), "A / Enter: play      B / Backspace: players", 30, Color("c9d4ff"))
+
+func _draw_extras(ci: Node2D) -> void:
+	_backdrop(ci)
+	Minigame.text(ci, Vector2(960, 95), "EXTRAS", 90, Color("ffe66b"))
+	var rows := ceili(Opt.DEFS.size() / float(EXTRA_COLS))
+	var h := minf(118.0, 830.0 / rows)
+	for k in Opt.DEFS.size():
+		var d: Array = Opt.DEFS[k]
+		var on: bool = Opt.on(d[0])
+		var here := k == extra_sel
+		var r := Rect2(90 + (k % EXTRA_COLS) * 880, 175 + (k / EXTRA_COLS) * h, 860, h - 14)
+		_panel(ci, r, Color("ff5fa2") if here else Color(1, 1, 1, 0.07), Color.WHITE if here else Color(1, 1, 1, 0.15), 5 if here else 2)
+		var y := r.get_center().y
+		Minigame.text(ci, Vector2(r.position.x + 370, y - 17), d[1], 38, Color.WHITE if on else Color(1, 1, 1, 0.85 if here else 0.55))
+		Minigame.text(ci, Vector2(r.position.x + 370, y + 24), d[2], 24, Color("ffeeb0") if on else Color(1, 1, 1, 0.8 if here else 0.4))
+		_panel(ci, Rect2(r.end.x - 130, y - 26, 104, 52), Color("2fae5d") if on else Color("4a4668"), Color.WHITE, 3)
+		Minigame.text(ci, Vector2(r.end.x - 78, y), "ON" if on else "OFF", 30)
+	Minigame.text(ci, Vector2(960, 1040), "A / Enter: on or off      B / Backspace: back", 30, Color("c9d4ff"))
 
 func _draw_result(ci: Node2D) -> void:
 	_backdrop(ci)

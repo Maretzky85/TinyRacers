@@ -9,6 +9,10 @@ func _ready() -> void:
 		var kv := a.split("=")
 		if kv.size() == 2: args[kv[0]] = kv[1]
 	for i in 4: Players.roster.append({"dev": "bot", "classic": false, "score": 0})
+	for k in str(args.get("off", "")).split(",", false): Opt.values[k] = false
+	for k in str(args.get("on", "")).split(",", false): Opt.values[k] = true
+	if args.has("alloff"):
+		for k in Opt.values: Opt.values[k] = false
 	if args.has("skills"):   # e.g. skills=1.0,0.9,0.9,0.84
 		var k := 0
 		for v in str(args.skills).split(","):
