@@ -15,7 +15,7 @@ const DECK = 15       # samples each side of the crossing
 const WOOD = {
 	breakfast = ["d9a066", "8a5a2b", "fff3d6"], workshop = ["9aa3b0", "4a505a", "ffd23c"], christmas = ["c98744", "7a4a22", "ffffff"],
 	desk = ["f0d264", "9c7c1e", "2b2f3a"], garden = ["b98d5a", "6b4a2a", "f7e6bf"], darkroom = ["8c7a70", "3a2c28", "f3d9bd"],
-	kids = ["ff9f45", "a3541a", "ffffff"], map = ["f2b632", "4a4e57", "2b2f38"]}
+	kids = ["ff9f45", "a3541a", "ffffff"], bath = ["e3b57c", "8a5a32", "ffffff"], map = ["f2b632", "4a4e57", "2b2f38"]}
 
 static func _dir(pts: PackedVector2Array, k: int) -> Vector2:
 	var m := pts.size()
@@ -125,7 +125,7 @@ static func _hole(ci: CanvasItem, t: Dictionary, j: Dictionary, h: float, pal: A
 	poly.append_array(back)
 	var rim := PackedVector2Array(poly)
 	rim.append(poly[0])
-	var deep: Color = {"garden": Color("2f6f9e"), "map": Color("2b3038"), "darkroom": Color("0b0706"), "kids": Color("5b3f28"), "christmas": Color("2a1712")}.get(t.theme, Color("35261d"))
+	var deep: Color = {"garden": Color("2f6f9e"), "map": Color("2b3038"), "darkroom": Color("0b0706"), "kids": Color("5b3f28"), "bath": Color("173f54"), "christmas": Color("2a1712")}.get(t.theme, Color("35261d"))
 	ci.draw_colored_polygon(poly, deep)
 	if t.theme == "garden":        # ditch with water
 		for q in 7: ci.draw_arc(Vector2(rng.randf_range(40, j.gap - 40), rng.randf_range(-h, h)), 13.0, PI * 1.15, PI * 1.85, 8, Color("8fd0f0"), 4.0)
@@ -133,6 +133,16 @@ static func _hole(ci: CanvasItem, t: Dictionary, j: Dictionary, h: float, pal: A
 		ci.draw_line(Vector2(j.gap * 0.62, -h - 14), Vector2(j.gap * 0.62, h + 14), Color("6a7686"), 26.0)
 		ci.draw_line(Vector2(j.gap * 0.62 - 6, -h - 14), Vector2(j.gap * 0.62 - 6, h + 14), Color("93a1b3"), 7.0)
 		for q in 16: ci.draw_circle(Vector2(rng.randf_range(34, j.gap - 24), rng.randf_range(-h, h)), rng.randf_range(4, 11), Color("5a4636"))
+	elif t.theme == "bath":        # broken tiles: a dripping copper pipe under the floor
+		for q in 5: ci.draw_arc(Vector2(rng.randf_range(34, j.gap - 30), rng.randf_range(-h, h)), 15.0, PI * 1.15, PI * 1.85, 8, Color("5fb8dc"), 4.0)
+		var px: float = j.gap * 0.6
+		ci.draw_line(Vector2(px, -h - 12), Vector2(px, h + 12), Color("6e3517"), 32.0)
+		ci.draw_line(Vector2(px - 3, -h - 12), Vector2(px - 3, h + 12), Color("c9733c"), 22.0)
+		ci.draw_line(Vector2(px - 8, -h - 12), Vector2(px - 8, h + 12), Color("f3b583"), 6.0)
+		for jy: float in [-h * 0.55, h * 0.4]:
+			ci.draw_line(Vector2(px, jy - 13), Vector2(px, jy + 13), Color("6e3517"), 42.0)
+			ci.draw_line(Vector2(px - 2, jy - 9), Vector2(px - 2, jy + 9), Color("dd8a50"), 34.0)
+		for q in 9: ci.draw_circle(Vector2(rng.randf_range(30, j.gap - 24), rng.randf_range(-h, h)), rng.randf_range(4, 9), Color("8fdcf7"))
 	else:                          # floorboards a long way down, small and dim
 		for q in int(j.gap / 30.0):
 			ci.draw_line(Vector2(20 + q * 30, -h), Vector2(20 + q * 30, h), deep.lightened(0.09), 3.0)
@@ -215,6 +225,10 @@ static func draw_deck(ci: CanvasItem, t: Dictionary) -> void:
 			var p := pts[posmod(k / 2, m)].lerp(pts[posmod(k / 2 + 1, m)], 0.5 * (k % 2))
 			var nn := _dir(pts, k / 2).orthogonal()
 			ci.draw_line(p + nn * (half - 14.0), p + nn * (half - (62.0 if k % 10 == 0 else 36.0)), Color(0.15, 0.1, 0.12, 0.8), 4.0)
+	if t.theme == "bath":   # wooden duckboard
+		for k in range(t.over.from + 1, t.over.to, 2):
+			var nn := _dir(pts, k).orthogonal() * (half - 10.0)
+			ci.draw_line(pts[posmod(k, m)] + nn, pts[posmod(k, m)] - nn, Color(pal[1]).darkened(0.35), 7.0)
 	for k in [t.over.mid - 9, t.over.mid + 5]:   # direction chevrons
 		ci.draw_set_transform(pts[posmod(k, m)], _dir(pts, k).angle())
 		ci.draw_polyline(PackedVector2Array([Vector2(-14, -36), Vector2(16, 0), Vector2(-14, 36)]), Color(pal[2]), 13.0)
@@ -240,7 +254,7 @@ static func _planks(ci: CanvasItem, t: Dictionary, j: Dictionary, time: float, p
 ## Something long and thin lying across the road at x (local coordinates).
 static func _stick(ci: CanvasItem, theme: String, x: float, h: float, pal: Array) -> void:
 	var c: Array = {"desk": ["f4b62c", "d98f12"], "kids": ["b35be0", "8a3cb5"], "christmas": ["ffffff", "d92b3a"], "workshop": ["c9d1dc", "8b94a2"],
-		"garden": ["8f6a42", "6b4a2a"], "breakfast": ["f0dcae", "caa05c"], "darkroom": ["d8c8ba", "93857a"], "map": ["f2c832", "24262c"]}.get(theme, [pal[0], pal[1]])
+		"garden": ["8f6a42", "6b4a2a"], "breakfast": ["f0dcae", "caa05c"], "darkroom": ["d8c8ba", "93857a"], "bath": ["ff7f9c", "c23f62"], "map": ["f2c832", "24262c"]}.get(theme, [pal[0], pal[1]])
 	ci.draw_line(Vector2(x + 8, -h + 8), Vector2(x + 8, h + 8), Color(0, 0, 0, 0.35), 20.0)
 	ci.draw_line(Vector2(x, -h), Vector2(x, h), Color(c[1]), 20.0)
 	ci.draw_line(Vector2(x - 3, -h), Vector2(x - 3, h), Color(c[0]), 11.0)
@@ -258,6 +272,12 @@ static func _stick(ci: CanvasItem, theme: String, x: float, h: float, pal: Array
 		"workshop":           # screwdriver handle
 			ci.draw_line(Vector2(x, -h - 40), Vector2(x, -h + 34), Color("7c4fc4"), 27.0)
 			ci.draw_line(Vector2(x - 5, -h - 34), Vector2(x - 5, -h + 28), Color("a57de0"), 7.0)
+		"bath":               # toothbrush: grip and bristles
+			ci.draw_line(Vector2(x, -h - 24), Vector2(x, -h + 74), Color(c[1]), 26.0)
+			ci.draw_line(Vector2(x - 2, -h - 18), Vector2(x - 2, -h + 68), Color("ffffff"), 13.0)
+			ci.draw_line(Vector2(x, h - 48), Vector2(x, h + 20), Color(c[1]), 30.0)
+			for k in 5:
+				for q: float in [-6.0, 6.0]: ci.draw_circle(Vector2(x + q, h - 40 + k * 13), 5.5, Color("ffffff") if k % 2 == 0 else Color("7fd4f0"))
 		"garden":             # twig knots
 			for k in 5: ci.draw_circle(Vector2(x + (k % 2) * 6 - 3, -h + 24 + k * 48), 7.0, Color(c[1]))
 
@@ -267,7 +287,7 @@ static func _plank(ci: CanvasItem, theme: String, gap: float, w: float, pal: Arr
 	var l := gap + 76.0
 	var h := w * 0.5
 	ci.draw_rect(Rect2(a, -h + 12, l, w), Color(0, 0, 0, 0.45))
-	var body: String = {"desk": "ffd94f", "kids": "ff8a5c", "workshop": "c3cbd6", "breakfast": "e2b06c", "christmas": "b9743a", "garden": "b38a5c", "darkroom": "2a2426", "map": "8d96a5"}.get(theme, pal[0])
+	var body: String = {"desk": "ffd94f", "kids": "ff8a5c", "workshop": "c3cbd6", "breakfast": "e2b06c", "christmas": "b9743a", "garden": "b38a5c", "darkroom": "2a2426", "map": "8d96a5", "bath": "59c2cc"}.get(theme, pal[0])
 	if theme in ["desk", "kids", "workshop", "breakfast"]:   # not always the same ruler
 		body = {"desk": ["ffd94f", "7fd0e8", "d9a566", "f2f2ee"], "kids": ["ff8a5c", "8ed16f", "b98cf0", "ffd94f"], "workshop": ["c3cbd6", "f0c23a", "9aa3b0", "d9a566"], "breakfast": ["e2b06c", "c98a4a", "f0dcae", "b5743a"]}[theme][look % 4]
 	ci.draw_rect(Rect2(a, -h, l, w), Color(body).darkened(0.35))
@@ -284,6 +304,10 @@ static func _plank(ci: CanvasItem, theme: String, gap: float, w: float, pal: Arr
 				ci.draw_polyline(zig, Color.WHITE, 6.0)
 		"garden":
 			for k in 3: ci.draw_line(Vector2(a + 6, -h + 32 + k * 32), Vector2(a + l - 6, -h + 32 + k * 32), Color(body).darkened(0.25), 4.0)
+		"bath":               # a big comb
+			ci.draw_rect(Rect2(a + 10, -h + 9, l - 20, 9), Color(1, 1, 1, 0.45))
+			for k in int((l - 30.0) / 13.0): ci.draw_line(Vector2(a + 18 + k * 13, -h + w * 0.42), Vector2(a + 18 + k * 13, h - 4), Color("1b6a76"), 5.0)
+			ci.draw_line(Vector2(a + 10, -h + w * 0.36), Vector2(a + l - 10, -h + w * 0.36), Color(body).darkened(0.2), 4.0)
 		"map":                # steel temporary bridge
 			for k in int(l / 26.0): ci.draw_line(Vector2(a + 10 + k * 26, -h + 5), Vector2(a + 10 + k * 26, h - 5), Color(body).darkened(0.2), 5.0)
 			for s: float in [-1.0, 1.0]: ci.draw_line(Vector2(a, s * (h - 5)), Vector2(a + l, s * (h - 5)), Color("f2c832"), 9.0)

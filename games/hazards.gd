@@ -5,7 +5,7 @@ const WARN = 1.6
 const CROSS = {   # theme: [kind, how many, half length, radius, speed, reach each side]
 	"breakfast": ["toast", 2, 0.0, 36.0, 400.0, 330.0], "workshop": ["tyre", 2, 0.0, 40.0, 400.0, 340.0],
 	"christmas": ["bauble", 2, 0.0, 42.0, 380.0, 340.0], "desk": ["mouse", 2, 18.0, 32.0, 420.0, 340.0],
-	"kids": ["train", 2, 95.0, 30.0, 380.0, 400.0], "circuit": ["bale", 2, 0.0, 40.0, 370.0, 330.0],
+	"kids": ["train", 2, 95.0, 30.0, 380.0, 400.0], "bath": ["windduck", 2, 14.0, 38.0, 360.0, 340.0], "circuit": ["bale", 2, 0.0, 40.0, 370.0, 330.0],
 	"city": ["tram", 3, 130.0, 36.0, 520.0, 560.0]}
 const WATER = Color("5bb8f5")
 
@@ -476,6 +476,34 @@ func _t_bale(ci: Node2D, c: Dictionary, u: float, a: float) -> void:
 		var x := -36.0 + fposmod(q * 15.0 + u, 72.0)
 		ci.draw_line(Vector2(x, -34), Vector2(x, 34), Color(0.75, 0.55, 0.2, a), 4.0)
 	for s in [-1.0, 1.0]: ci.draw_line(Vector2(-37, 17 * s), Vector2(37, 17 * s), Color(0.55, 0.2, 0.15, a), 4.0)
+
+## Wind-up duck in a hurry, waddling and flapping.
+func _t_windduck(ci: Node2D, c: Dictionary, u: float, a: float) -> void:
+	var w := sin(u / 24.0)
+	var at: Vector2 = c.pos + c.dir * u
+	var ang: float = c.dir.angle()
+	ci.draw_circle(Vector2(0, 0) + Vector2(8, 11).rotated(-ang), 44.0, Color(0, 0, 0, 0.27 * a))
+	for s in [-1.0, 1.0]:   # feet
+		_box(ci, Rect2(-8 + 20 * w * s, 24 * s - 11, 34, 22), Color(0.95, 0.45, 0.08, a), 9)
+	ci.draw_set_transform(at, ang + 0.14 * w, Vector2.ONE)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(-66, 0), Vector2(-34, -22), Vector2(-34, 22)]), Color(0.86, 0.62, 0.05, a))
+	_box(ci, Rect2(-52, -36, 92, 72), Color(0.8, 0.55, 0.04, a), 36)
+	_box(ci, Rect2(-49, -33, 86, 66), Color(1.0, 0.82, 0.12, a), 33)
+	for s in [-1.0, 1.0]:   # wings
+		ci.draw_set_transform(at, ang + 0.14 * w + s * (0.25 + 0.2 * sin(clock * 22.0)), Vector2.ONE)
+		_box(ci, Rect2(-38, (30 if s > 0 else -44), 50, 14), Color(0.86, 0.62, 0.05, a), 7)
+	ci.draw_set_transform(at, ang + 0.14 * w, Vector2.ONE)
+	_box(ci, Rect2(44, -14, 32, 28), Color(0.95, 0.45, 0.08, a), 11)
+	ci.draw_line(Vector2(52, 0), Vector2(74, 0), Color(0.65, 0.25, 0.03, a), 3.0)
+	ci.draw_circle(Vector2(30, 0), 28.0, Color(0.8, 0.55, 0.04, a))
+	ci.draw_circle(Vector2(30, 0), 25.0, Color(1.0, 0.88, 0.3, a))
+	for s in [-1.0, 1.0]:
+		ci.draw_circle(Vector2(40, 14 * s), 7.5, Color(1, 1, 1, a))
+		ci.draw_circle(Vector2(42, 14 * s), 4.5, Color(0.1, 0.1, 0.15, a))
+	var k := sin(clock * 9.0)   # key in its back
+	ci.draw_line(Vector2(-20, -30 * k), Vector2(-20, 30 * k), Color(0.45, 0.5, 0.58, a), 12.0)
+	ci.draw_line(Vector2(-20, -28 * k), Vector2(-20, 28 * k), Color(0.88, 0.92, 0.96, a), 6.0)
+	ci.draw_circle(Vector2(-20, 0), 7.0, Color(0.45, 0.5, 0.58, a))
 
 func _draw_sprinkler(ci: Node2D) -> void:
 	var p: Vector2 = sprinkler.pos

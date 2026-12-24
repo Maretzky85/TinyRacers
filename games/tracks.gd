@@ -59,6 +59,11 @@ const DEFS = [
 		cp = [Vector2(1450, 2550), Vector2(1790, 2360), Vector2(1960, 1900), Vector2(2200, 1400), Vector2(2700, 850), Vector2(3300, 360), Vector2(3950, 420), Vector2(4140, 1050), Vector2(3780, 1620), Vector2(4060, 2180), Vector2(3700, 2530), Vector2(3130, 2400), Vector2(2720, 1950), Vector2(2200, 1400), Vector2(1680, 840), Vector2(1200, 330), Vector2(560, 330), Vector2(270, 880), Vector2(580, 1400), Vector2(270, 1950), Vector2(420, 2420), Vector2(850, 2550)],
 		scatter = [], small = ["marble"],
 	},
+	{
+		name = "BATHROOM", theme = "bath", width = 240.0, rng = 278,   # the upper right part runs along the rim of the tub: Props.TUB
+		cp = [Vector2(1850, 2480), Vector2(1250, 2480), Vector2(600, 2400), Vector2(280, 2000), Vector2(290, 1300), Vector2(290, 640), Vector2(650, 280), Vector2(1130, 340), Vector2(1330, 800), Vector2(1310, 1300), Vector2(1490, 1740), Vector2(1950, 1850), Vector2(2370, 1580), Vector2(2515, 1130), Vector2(2520, 640), Vector2(2860, 255), Vector2(3400, 245), Vector2(3900, 265), Vector2(4195, 640), Vector2(4200, 1200), Vector2(4170, 1750), Vector2(4060, 2270), Vector2(3680, 2500), Vector2(3330, 2280), Vector2(3130, 1950), Vector2(2780, 1960), Vector2(2560, 2290), Vector2(2280, 2470)],
+		scatter = [], small = ["bathpearl"],
+	},
 ]
 ## Real roads: counts are for a table of MAP_AREA and grow with it, up to MAP_MAX things in all.
 const MAP_SCATTER = [["pond", 2, 130, 190, 0], ["flats", 4, 85, 110, 0], ["house", 16, 50, 64, 0], ["toycar", 8, 27, 29, 30],

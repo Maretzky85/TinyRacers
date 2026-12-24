@@ -24,6 +24,7 @@ const THEMES = {
 	desk = {floor_a = "6a6f7c", floor_b = "5f6470", road = "353947", road2 = "3e4353", edge = "ffffff", edge2 = "ff8a3c", dash = "eef4ff"},
 	garden = {floor_a = "8d8478", floor_b = "7d7468", road = "7b6553", road2 = "866f5c", edge = "4c3a2a", edge2 = "d9d3c6", dash = "f7e6bf"},
 	darkroom = {floor_a = "3a1512", floor_b = "30110f", road = "39363c", road2 = "444047", edge = "120d0c", edge2 = "f3d9bd", dash = "f6e2cc"},
+	bath = {floor_a = "7f9aa8", floor_b = "6f8a99", road = "393d4b", road2 = "444858", edge = "ffffff", edge2 = "14a3b4", dash = "dff7ff"},
 	map = {floor_a = "7a5a40", floor_b = "6c4f38", road = "4a4e57", road2 = "545963", edge = "cfc8b8", edge2 = "ffffff", dash = "ffffff"},
 }
 var _th: Dictionary
@@ -142,7 +143,7 @@ func _floor() -> void:
 	var tb: Rect2 = track.table
 	var f := tb.grow(1400)
 	draw_rect(f, _c("floor_a"))
-	if track.theme in ["workshop", "garden"]:
+	if track.theme in ["workshop", "garden", "bath"]:
 		var l := PackedVector2Array()
 		for x in range(int(f.position.x), int(f.end.x), 400):
 			l.append_array([Vector2(x, f.position.y), Vector2(x, f.end.y)])
@@ -231,6 +232,8 @@ func _table() -> void:
 			_table_garden(tb)
 		"darkroom":
 			_table_darkroom(tb)
+		"bath":
+			Props.bath_table(self, tb)
 
 ## Light wooden desk with a big desk mat; the print on the mat is source code.
 func _table_desk(tb: Rect2) -> void:
@@ -852,6 +855,9 @@ func _puddle(p: Dictionary) -> void:
 		"darkroom":
 			base = Color("b9632f") if slip else Color("efe6e0")
 			rim = Color("f0a868") if slip else Color("9a8f8c")
+		"bath":
+			base = Color("8fdcf7") if slip else Color("f6fffd")
+			rim = Color("2f8fc4") if slip else Color("4f9f98")
 		"map", "garden":
 			base = Color("63b9ee") if slip else Color("7a4f2a")
 			rim = Color("2f7fc0") if slip else Color("4b2e16")
@@ -875,6 +881,18 @@ func _puddle(p: Dictionary) -> void:
 	elif track.theme == "desk" and not slip:   # chewed gum: folds and strings
 		for k in 3:
 			draw_arc(c + Vector2.from_angle(ph + k * 2.1) * r * 0.3, r * 0.3, k * 2.0, k * 2.0 + 2.6, 10, rim, 6)
+	elif track.theme == "bath":
+		if slip:   # soapy water
+			for k in 9:
+				var q := c + Vector2.from_angle(ph + k * 2.4) * r * (0.3 + 0.075 * k)
+				_disc(q, 13 - k * 0.7, Color("ffffff"))
+				draw_arc(q, 10 - k * 0.6, 0.2, 2.0, 6, Color("8fc8e0"), 2.5)
+		else:      # toothpaste with a stripe
+			var sw := PackedVector2Array()
+			for k in 40:
+				sw.append(c + Vector2.from_angle(ph + k * 0.33) * r * (0.08 + 0.019 * k))
+			draw_polyline(sw, Color("9fe0d6"), 15)
+			draw_polyline(sw, Color("f0587c"), 6)
 	elif not slip:
 		for k in 6:   # pips / lumps
 			_disc(c + Vector2.from_angle(ph + k * 2.4) * r * (0.2 + 0.1 * k), 5, rim)

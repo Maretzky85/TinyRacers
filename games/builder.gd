@@ -6,12 +6,12 @@ const Tracks = preload("res://games/tracks.gd")
 const Features = preload("res://games/features.gd")
 const TrackArt = preload("res://games/track_art.gd")
 const Nature = preload("res://games/nature.gd")
-const THEMES = ["breakfast", "workshop", "christmas", "desk", "garden", "darkroom", "kids"]
-const LABELS = {"breakfast": "BREAKFAST TABLE", "workshop": "WORKSHOP", "christmas": "CHRISTMAS", "desk": "DESK", "garden": "GARDEN", "darkroom": "DARKROOM", "kids": "KIDS' ROOM"}
+const THEMES = ["breakfast", "workshop", "christmas", "desk", "garden", "darkroom", "kids", "bath"]
+const LABELS = {"breakfast": "BREAKFAST TABLE", "workshop": "WORKSHOP", "christmas": "CHRISTMAS", "desk": "DESK", "garden": "GARDEN", "darkroom": "DARKROOM", "kids": "KIDS' ROOM", "bath": "BATHROOM"}
 const LOOK = {   # table, road, edge
 	"breakfast": ["cfe0f5", "5b3a2a", "f2b134"], "workshop": ["c98f55", "3a3f47", "ffd23c"], "christmas": ["1f6b4a", "e8f0fb", "d2333c"],
 	"desk": ["b98a5e", "39414f", "ffffff"], "garden": ["6cb04a", "7a5c48", "d8d2c4"], "darkroom": ["5a1410", "3b3836", "f3d9bd"],
-	"kids": ["f3dfa6", "5b4a80", "ff7ac8"]}
+	"kids": ["f3dfa6", "5b4a80", "ff7ac8"], "bath": ["bcdfe2", "393d4b", "14a3b4"]}
 const WORDS = [["WILD", "WOBBLY", "CRAZY", "SPICY", "SLEEPY", "GOLDEN", "SNEAKY", "DIZZY", "GRUMPY", "TURBO", "FLYING", "LOST"],
 	["SPAGHETTI", "PIEROGI", "NOODLE", "PRETZEL", "SNAKE", "BANANA", "SHOELACE", "KANGAROO", "PICKLE", "HEDGEHOG", "WAFFLE", "SAUSAGE"]]
 const TABLE = Rect2(0, 0, 4400, 2800)
