@@ -34,7 +34,18 @@ func _ready() -> void:
 	for k in args: g.opts[k] = args[k]
 	g.finished.connect(_done)
 	add_child(g)
+## perf=1: average script time per frame and what the renderer gets to draw
+var pf := [0, 0.0, 0.0, 0.0, 0.0, 0.0]
+func _process(_dt: float) -> void:
+	if not args.has("perf") or t < 3.0: return
+	pf[0] += 1
+	pf[1] += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	pf[2] += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	pf[3] += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+	pf[4] += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+	pf[5] += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
 func _done(r: Array) -> void:
+	if args.has("perf"): print("PERF frames %d  process %.2f ms  physics %.2f ms  draw calls %d  primitives %d  objects %d" % [pf[0], pf[1] / pf[0], pf[2] / pf[0], pf[3] / pf[0], pf[4] / pf[0], pf[5] / pf[0]])
 	print("FINISHED ", r, " after ", snappedf(t, 0.1), " s")
 	get_tree().quit()
 func _physics_process(dt: float) -> void:

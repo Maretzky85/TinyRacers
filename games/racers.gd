@@ -10,6 +10,7 @@ const Weather = preload("res://games/weather.gd")
 const Visitors = preload("res://games/visitors.gd")
 var guests = null
 const Shortcuts = preload("res://games/shortcuts.gd")
+var band: Array[float] = []     # catch-up help of each car, 0.28 = 28 % faster
 var on_cut: Array[int] = []     # which shortcut a car is on, -1 = none
 var bot_cut: Array[int] = []    # the one a bot has decided to take
 const RULES = {"ice": "THE ROAD IS ICE!", "giant": "EVERYBODY IS HUGE!", "moon": "MOON JUMPS!", "rockets": "ROCKETS FOR EVERYONE!", "turbo": "TURBO ROUND!", "tiny": "TINY TINY RACERS!"}
@@ -174,7 +175,7 @@ func _ready() -> void:
 		prog.append(0); item.append(""); fall_t.append(0.0); stuck_t.append(0.0); lost_t.append(0.0)
 		bot_off.append(0.0); bot_skill.append(0.9); bot_item_t.append(1.0); score.append(0); gained.append(0)
 		hearts.append(HEARTS); away.append(false); back_t.append(0.0); alt.append(0.0); valt.append(0.0); star_t.append(0.0); zap_t.append(0.0)
-		on_cut.append(-1); bot_cut.append(-1)
+		band.append(0.0); on_cut.append(-1); bot_cut.append(-1)
 		name_t.append(0.0); drift_t.append(0.0); honk_t.append(0.0); big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
 		charm.append(bool(Players.roster[i].get("charm", false)))
 		stats.append({"falls": 0.0, "hits": 0.0, "air": 0.0, "gifts": 0.0, "bumps": 0.0})
@@ -248,7 +249,7 @@ func _start_round(from: int) -> void:
 		zap_t[i] = 0.0
 		big_t[i] = 0.0; bubble[i] = false; hook_t[i] = 0.0
 		away[i] = false
-		on_cut[i] = -1; bot_cut[i] = -1
+		band[i] = 0.0; on_cut[i] = -1; bot_cut[i] = -1
 		back_t[i] = 0.0
 		alt[i] = 0.0
 		valt[i] = 0.0
@@ -703,8 +704,11 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 		# the clover finds a present every few seconds
 		if luck and item[i] == "" and int(st_t / 6.0) != int((st_t - dt) / 6.0): _give_item(i)
 	# Quiet rubber band: the further behind, the faster (max +12 %)
-	if luck: sp *= 1.0 + clampf((lead_prog - prog[i]) / 26.0, 0.0, 1.0) * (0.48 if charm[i] else 0.28)
-	else: sp *= 1.0 + clampf((lead_prog - prog[i]) / 32.0, 0.0, 1.0) * 0.12
+	# It builds up slowly and eases off before tight bends, so the car never lurches forward in a hairpin.
+	var help := clampf((lead_prog - prog[i] - 4) / 26.0, 0.0, 1.0) * ((0.48 if charm[i] else 0.28) if luck else 0.12)
+	help *= clampf(inverse_lerp(0.2, 0.9, minf(_dir(prog[i]).dot(_dir(prog[i] + 9)), _dir(prog[i]).dot(_dir(prog[i] + 18)))), 0.25, 1.0)
+	band[i] = move_toward(band[i], help, (0.16 if help > band[i] else 0.45) * dt)
+	sp *= 1.0 + band[i]
 	var inp: Dictionary
 	if Players.is_bot(i):
 		inp = _bot(i, dt)
