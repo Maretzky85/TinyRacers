@@ -20,6 +20,7 @@ var rule := ""                  # this round's silly rule
 const Trial = preload("res://games/trial.gd")
 var trial = null                # practice mode, see trial.gd
 var haz_on := false
+const Tiles = preload("res://games/tiles.gd")
 const Bees = preload("res://games/bees.gd")
 var bees = null
 const Hazards = preload("res://games/hazards.gd")
@@ -126,24 +127,32 @@ func _ready() -> void:
 	np = pts.size()
 	var art = TrackArt.new()
 	art.track = trk
-	add_child(art)
+	var still := Node2D.new()       # everything that never changes, see tiles.gd
+	add_child(still)
+	still.add_child(art)
 	if Nature.wanted(trk):
 		var nat := Nature.new()
 		nat.track = trk
-		add_child(nat)
+		still.add_child(nat)
 		# All trees look alike now, so none of them stops a car.
 		trk.obstacles = trk.obstacles.filter(func(o): return o.kind != "tree")
-	var once := func(f: Callable, z: int) -> void:   # static layer, drawn a single time
+	var once := func(f: Callable, z: int, to: Node = self) -> void:   # static layer, drawn a single time
 		var l := Node2D.new()
 		l.z_index = z
 		l.draw.connect(func(): f.call(l, trk))
-		add_child(l)
-	once.call(Shortcuts.draw, 1)
+		to.add_child(l)
+	once.call(Shortcuts.draw, 0, still)
 	for c in trk.cuts:
 		gates.append(Shortcuts.gate(c, trk).merged({"shut": 0.0, "closing": false}))
 	if not gates.is_empty(): Painter.make(self, func(ci):
 		for g in gates: Shortcuts.draw_gate(ci, g, g.shut, g.closing, clock), 2)
-	once.call(Features.draw_jumps, 1)
+	once.call(Features.draw_jumps, 0, still)
+	if Opt.on("tiles") and DisplayServer.get_name() != "headless":
+		var tiles := Tiles.new()
+		tiles.race = self
+		tiles.still = still
+		add_child(tiles)
+		tiles.setup.call_deferred()
 	Painter.make(self, func(ci): Features.draw_sliding(ci, trk, clock), 1)
 	Painter.make(self, _draw_ground, 1)
 	if haz_on:

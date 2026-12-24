@@ -8,6 +8,8 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 
 ## Done
+- Fast table: scenery is painted once into textures (games/tiles.gd); measure with tools/demo.gd perf=1
+- Barrier in front of shortcuts for the leader; smoother catch-up help
 - BIG: Practice alone with lap times and your own ghost
 - Crazy rounds: ice, huge, tiny, moon jumps, rockets, turbo
 - Shortcuts: narrow trails, closed to the leader

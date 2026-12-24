@@ -27,7 +27,8 @@ const DEFS = [   # id, label, what it does, on by default
 	["weather", "WEATHER", "Sometimes rain or snow: less grip", true],
 	["hazards", "MOVING HAZARDS", "Trams, sprinkler, toast, trains...", true],
 	["flash", "ENLARGER FLASH", "Darkroom: everybody is blinded for a second", true],
-	["light", "LIGHTER GRAPHICS", "If it stutters: no smoothing, no night, less rain", false],
+	["tiles", "FAST TABLE", "Paints the table once instead of every frame", true],
+	["light", "LIGHTER GRAPHICS", "If it stutters: rougher edges, no night, less rain", false],
 	["fps", "FRAME COUNTER", "Shows frames per second", false],
 ]
 var values := {}

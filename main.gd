@@ -58,10 +58,7 @@ func _ready() -> void:
 	add_child(top)
 	Painter.make(top, func(ci):
 		if Opt.on("fps"): Minigame.text(ci, Vector2(1840, 1050), "%d fps" % Engine.get_frames_per_second(), 34, Color("7dffa0")))
-	_smooth()
 
-func _smooth() -> void:
-	get_viewport().msaa_2d = Viewport.MSAA_DISABLED if Opt.on("light") else Viewport.MSAA_2X
 
 func _go(s: String) -> void:
 	state = s
@@ -231,7 +228,6 @@ func _extras() -> void:
 			Sfx.play("bump", -8)
 		if s.action_just:
 			Opt.toggle(Opt.DEFS[extra_sel][0])
-			_smooth()
 			Sfx.play("pick")
 		if s.back_just:
 			_go("menu")
