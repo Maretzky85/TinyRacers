@@ -3,10 +3,10 @@ One upgrade = one commit. Each has a switch in the EXTRAS menu where possible (`
 Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
-5. Script that copies the game to the Steam Deck
 
 
 ## Done
+- tools/to_deck.sh copies the game to the Steam Deck (never tried on a real Deck)
 - Remove an own track from the menu (moved to tracks/removed); tidier menus
 - Lighter graphics mode and frame counter (both off by default)
 - Music and effects volume on the pause screen
