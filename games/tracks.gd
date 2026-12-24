@@ -205,11 +205,19 @@ static func count() -> int:
 static func names() -> Array:
 	return defs().map(func(d): return d.name)
 
-static func get_track(i: int) -> Dictionary:
+static func get_track(i: int, reverse := false) -> Dictionary:
 	i = posmod(i, count())
-	if not _cache.has(i):
-		_cache[i] = _build(defs()[i])
-	return (_cache[i] as Dictionary).duplicate(true)
+	var key := i + (100000 if reverse else 0)
+	if not _cache.has(key):
+		var d: Dictionary = defs()[i]
+		if reverse:   # same road and table, driven the other way
+			d = d.duplicate()
+			var cp: Array = (d.cp as Array).duplicate()
+			cp.reverse()
+			cp.push_front(cp.pop_back())
+			d.cp = cp
+		_cache[key] = _build(d)
+	return (_cache[key] as Dictionary).duplicate(true)
 
 static func _build(d: Dictionary) -> Dictionary:
 	var pts := _centreline(d.cp)

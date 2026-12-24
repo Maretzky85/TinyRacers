@@ -40,6 +40,7 @@ var back_t: Array[float] = []   # just returned: show the name
 var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
+var backwards := false
 var teams := false              # players 0 + 3 against 1 + 2
 const TEAM = [0, 1, 1, 0]
 const TEAM_COL = [Color("ffe66b"), Color("c38bff")]
@@ -94,7 +95,9 @@ var last_winner := 0
 
 func _ready() -> void:
 	var ti := int(str(opts.get("track", -1)))
-	trk = Features.decorate(Tracks.get_track(ti if ti >= 0 else randi() % Tracks.count()))
+	backwards = Opt.on("reverse") and randf() < 0.25
+	if opts.has("reverse"): backwards = int(opts.reverse) == 1   # tools/demo.gd
+	trk = Features.decorate(Tracks.get_track(ti if ti >= 0 else randi() % Tracks.count(), backwards))
 	target = int(str(opts.get("target", 9)))
 	rounds = int(str(opts.get("rounds", 0)))
 	luck = str(opts.get("luck", 1)) != "0" and Opt.on("luck")
@@ -1189,7 +1192,7 @@ func _draw_hud(ci: Node2D) -> void:
 		var left := ceili((2.4 if round_no == 1 else 1.5) - st_t)
 		text(ci, Vector2(960, 420), str(maxi(left, 1)), 220, Color("ffe66b"))
 		if round_no == 1:
-			text(ci, Vector2(960, 200), trk.name + (" BY NIGHT" if night else "") + ("" if not sky else (" IN THE RAIN" if sky.kind == "rain" else " IN THE SNOW")), 80)
+			text(ci, Vector2(960, 200), trk.name + (" REVERSED" if backwards else "") + (" BY NIGHT" if night else "") + ("" if not sky else (" IN THE RAIN" if sky.kind == "rain" else " IN THE SNOW")), 80)
 			text(ci, Vector2(960, 940), "Keep up! Falling off the screen costs a heart.", 48)
 		else:
 			text(ci, Vector2(960, 200), "ROUND %d" % round_no if jackpot == 1 else "JACKPOT ROUND: DOUBLE POINTS!", 64 if jackpot == 1 else 84, Color.WHITE if jackpot == 1 else Color("ffe66b"))

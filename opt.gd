@@ -17,6 +17,7 @@ const DEFS = [   # id, label, what it does, on by default
 	["podium", "PODIUM", "Trophy, fireworks and confetti at the end", true],
 	["relay", "BUILD TOGETHER", "Own track: the wheel goes round every 7 seconds", true],
 	["santa", "SANTA", "Now and then a sleigh drops presents on the road", true],
+	["reverse", "REVERSE TRACKS", "One race in four is driven the other way round", true],
 	["night", "NIGHT RACES", "One race in four is run by headlight", true],
 	["weather", "WEATHER", "Sometimes rain or snow: less grip", true],
 	["hazards", "MOVING HAZARDS", "Trams, sprinkler, toast, trains...", true],
