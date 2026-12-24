@@ -8,6 +8,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 
 ## Done
+- Menu order: game and track first, then who plays and the cars
 - Speed signs (flames, timer rings, wind), softer turbo, catch-up in proportion to the gap
 - Swaps: blinking rings and a dotted line first, then the cars fly over; sizes survive jumps; winners brake
 - Fast table: scenery is painted once into textures (games/tiles.gd); measure with tools/demo.gd perf=1

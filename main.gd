@@ -1,5 +1,5 @@
 extends Node
-## Lobby -> menu -> game -> results. Everything is driven by whichever players have joined.
+## Menu (game and track, any device) -> lobby (who plays, cars) -> game -> results -> menu.
 const GAMES = {
 	"racers": ["TINY RACERS", "Keep up with the pack"],
 	"football": ["CAR FOOTBALL", "Two against two, one big ball"],
@@ -11,15 +11,16 @@ const MIXES = [3, 6, 9]
 const GPS = [3, 5, 7]
 const GP_POINTS = {4: [10, 7, 4, 2], 3: [10, 6, 3], 2: [10, 5], 1: [10]}
 const BONUS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
-var state := "lobby"
+var state := "menu"
 var joined: Array = []      # [{dev, classic, ready}]
 var total := 4              # players including bots
 var entries: Array = []     # menu ids
 var sel := 0
 var track_sel := 0
 var trial_sel := 0
-var chooser: Dictionary = {}
-var party: Array = []       # the full roster while one player practises
+var chooser := ""           # device that picked the game
+var pending := ""           # the game picked in the menu, starts when everybody is ready
+var crowd: Array = []       # everybody else, while one player practises
 var ask_remove := false     # own track: the button must be pressed twice
 var mix_sel := 0
 var game: Minigame
@@ -100,26 +101,31 @@ func _set_pause(p: bool) -> void:
 	get_tree().paused = p
 
 func _lobby() -> void:
+	if t < 0.2: return
+	var solo := pending == "practice"
 	for dev in Players.devices():
 		var s := Players.get_state(dev)
 		var me = null
 		for j in joined:
 			if j.dev == dev: me = j
 		if me == null:
-			if (s.action_just or s.start_just and dev != "kb1") and joined.size() < 4:
-				joined.append({"dev": dev, "classic": false, "charm": false, "ready": false, "row": 0, "model": 0, "hat": 0, "color": _free_color(joined.size(), 1)})
-				total = maxi(total, joined.size())
+			if (s.action_just or s.start_just and dev != "kb1") and joined.size() < (1 if solo else 4):
+				_join(dev)
 				Sfx.play("pick")
 			continue
 		if s.back_just:
 			if me.ready: me.ready = false
+			elif solo or joined.size() == 1:
+				Sfx.play("splat", -8)
+				_leave_lobby()
+				return
 			else: joined.erase(me)
 			Sfx.play("splat", -8)
 		elif s.action_just:
 			me.ready = not me.ready
 			Sfx.play("beep")
 		elif s.ny_just != 0 and not me.ready:
-			me.row = posmod(int(me.row) + int(s.ny_just), 5)
+			me.row = posmod(int(me.row) + int(s.ny_just), 4 if solo else 5)
 			Sfx.play("bump", -8)
 		elif s.nx_just != 0 and not me.ready:
 			match int(me.row):
@@ -136,9 +142,38 @@ func _lobby() -> void:
 	if joined.size() > 0 and joined.all(func(j): return j.ready):
 		Players.roster = []
 		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "model": j.model, "hat": j.hat, "score": 0})
-		while Players.roster.size() < total: Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size(), "score": 0})
+		while not solo and Players.roster.size() < total: Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size(), "score": 0})
 		Sfx.play("go")
-		_go("menu")
+		_choose(pending)
+
+func _join(dev: String) -> void:
+	joined.append({"dev": dev, "classic": false, "charm": false, "ready": false, "row": 0, "model": 0, "hat": 0, "color": _free_color(joined.size(), 1)})
+	total = maxi(total, joined.size())
+
+## From the menu: whoever picked the game is in, the others join (or are still in from the last game).
+func _enter_lobby(id: String) -> void:
+	pending = id
+	if not joined.any(func(j): return j.dev == chooser) and joined.size() < 4: _join(chooser)
+	for j in joined:
+		j.ready = false
+		j.row = 0
+	if id == "practice":
+		crowd = joined
+		joined = crowd.filter(func(j): return j.dev == chooser)
+		if joined.is_empty(): joined = [crowd[0]]
+	_colors()
+	_go("lobby")
+
+func _leave_lobby() -> void:
+	_everybody()
+	_go("menu")
+
+## Practice is over: the others are back.
+func _everybody() -> void:
+	if crowd.is_empty(): return
+	joined = crowd
+	crowd = []
+	_colors()
 
 ## First palette colour from k onwards (in direction d) that no other player has.
 func _free_color(k: int, d: int) -> int:
@@ -157,8 +192,8 @@ func _colors() -> void:
 
 func _menu() -> void:
 	if t < 0.2: return
-	for j in joined:
-		var s := Players.get_state(j.dev)
+	for dev in Players.devices():
+		var s := Players.get_state(dev)
 		if s.ny_just != 0:
 			sel = posmod(sel + int(s.ny_just), entries.size())
 			Sfx.play("bump", -8)
@@ -177,15 +212,16 @@ func _menu() -> void:
 				track_sel = 0
 				Sfx.play("splat")
 			ask_remove = not ask_remove and track_sel > 0
-		if s.back_just:
-			ask_remove = false
-			for q in joined: q.ready = false
-			_go("lobby")
-			return
+		if s.back_just: ask_remove = false
 		if s.action_just:
+			ask_remove = false
 			Sfx.play("pick")
-			chooser = j
-			_choose(entries[sel])
+			chooser = dev
+			match entries[sel]:
+				"quit": get_tree().quit()
+				"extras": _go("extras")
+				"music": Sfx.juke_step(1)
+				_: _enter_lobby(entries[sel])
 			return
 
 const Builder = preload("res://games/builder.gd")
@@ -220,8 +256,8 @@ var extra_sel := 0
 func _extras() -> void:
 	if t < 0.2: return
 	var c: int = Opt.DEFS.size()
-	for j in joined:
-		var s := Players.get_state(j.dev)
+	for dev in Players.devices():
+		var s := Players.get_state(dev)
 		if s.ny_just != 0 or s.nx_just != 0:
 			var to := extra_sel + int(s.ny_just) * EXTRA_COLS + (int(s.nx_just) if s.ny_just == 0 else 0)
 			if to >= 0 and to < c: extra_sel = to
@@ -233,27 +269,15 @@ func _extras() -> void:
 			_go("menu")
 			return
 
+## Starts it with the players in Players.roster.
 func _choose(id: String) -> void:
-	if id == "quit":
-		get_tree().quit()
-		return
 	if id == "build":
 		_build_track()
 		return
 	if id == "practice":
-		var who := maxi(joined.find(chooser), 0)
-		party = Players.roster
 		mix_pos = -1
 		gp = false
-		Players.roster = [party[who]]
-		if who < joined.size(): Players.set_colors([joined[who].color])
 		_launch("racers", {"trial": 1, "track": trial_sel, "weather": "none", "night": 0})
-		return
-	if id == "extras":
-		_go("extras")
-		return
-	if id == "music":
-		Sfx.juke_step(1)
 		return
 	for r in Players.roster: r.score = 0
 	mix_pos = -1
@@ -336,10 +360,7 @@ func _next() -> void:
 	else: _to_menu()
 
 func _to_menu() -> void:
-	if not party.is_empty():
-		Players.roster = party
-		party = []
-		_colors()
+	_everybody()
 	_drop_game()
 	Sfx.play_music("menu")
 	_go("menu")
@@ -398,10 +419,13 @@ func _draw_ui(ci: Node2D) -> void:
 
 func _draw_lobby(ci: Node2D) -> void:
 	_backdrop(ci)
-	Minigame.text(ci, Vector2(960, 140), "TINY RACERS", 150, Color("ffe66b"))
-	Minigame.text(ci, Vector2(960, 255), "& party games", 50)
-	for i in 4:
-		var r := Rect2(90 + i * 445, 350, 405, 470)
+	var solo := pending == "practice"
+	var ttl := _entry_text(pending)
+	Minigame.text(ci, Vector2(960, 120), ttl[0], 110, Color("ffe66b"))
+	Minigame.text(ci, Vector2(960, 220), ttl[1].replace("< ", "").replace(" >", ""), 46)
+	Minigame.text(ci, Vector2(960, 300), "CHOOSE YOUR CAR" if solo else "WHO IS PLAYING?  CHOOSE YOUR CARS", 38, Color("c9d4ff"))
+	for i in 1 if solo else 4:
+		var r := Rect2(757 if solo else 90 + i * 445, 350, 405, 470)
 		var c := r.get_center()
 		var col: Color = Players.COLORS[i]
 		if i < joined.size():
@@ -417,7 +441,7 @@ func _draw_lobby(ci: Node2D) -> void:
 				ci.draw_rect(Rect2(cup + Vector2(-10, 12), Vector2(20, 5)), Color("c98f12"))
 				Minigame.text(ci, cup + Vector2(38, 0), str(w), 32, Color("ffe66b"))
 			var rows := [Players.NAMES[i], CarModels.LIST[j.model][1] + ("  (%s)" % CarModels.FEEL[CarModels.LIST[j.model][0]][5] if Opt.on("handling") and int(j.row) == 1 else ""), Hats.LIST[j.hat] if Opt.on("hats") else "(hats are off)", "PRO: steer + gas" if j.classic else ("LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
-			for q in 5:
+			for q in 4 if solo else 5:
 				var on: bool = int(j.row) == q and not j.ready
 				var y := 563.0 + q * 43
 				if on: _panel(ci, Rect2(r.position.x + 18, y - 21, r.size.x - 36, 42), Color(1, 1, 1, 0.16), Color.WHITE, 2)
@@ -432,54 +456,61 @@ func _draw_lobby(ci: Node2D) -> void:
 		else:
 			_panel(ci, r, Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.15), 3)
 			Minigame.text(ci, c, "EMPTY", 40, Color(1, 1, 1, 0.4))
-	Minigame.text(ci, Vector2(960, 895), "Up/Down: colour, car, hat, driving style, bots      Left/Right: change", 36)
-	Minigame.text(ci, Vector2(960, 965), "Keyboard: arrows + Enter, or WASD + Space      B / Backspace: leave", 32, Color("c9d4ff"))
+	Minigame.text(ci, Vector2(960, 895), "Up/Down: colour, car, hat, driving style%s      Left/Right: change" % ("" if solo else ", bots"), 36)
+	Minigame.text(ci, Vector2(960, 965), "Keyboard: arrows + Enter, or WASD + Space      B / Backspace: %s" % ("other game" if joined.size() < 2 else "leave"), 32, Color("c9d4ff"))
+
+## [title, the line next to it]
+func _entry_text(id: String) -> Array:
+	var ttl := ""
+	var sub := ""
+	match id:
+		"mix":
+			ttl = "MINIGAME MIX"
+			sub = "< %d games >  last one counts double" % MIXES[mix_sel]
+		"quit": ttl = "QUIT"
+		"gp":
+			ttl = "GRAND PRIX"
+			sub = "< %d races >  the last one picks the next track" % GPS[gp_sel]
+		"build":
+			ttl = "DRIVE YOUR OWN TRACK"
+			sub = "< %s >" % Builder.LABELS[Builder.THEMES[theme_sel]]
+		"practice":
+			ttl = "PRACTICE"
+			sub = "< %s >  solo" % Tracks.names()[trial_sel % Tracks.count()]
+		"extras":
+			ttl = "EXTRAS"
+			sub = "switch things on and off"
+		"music":
+			ttl = "JUKEBOX"
+			sub = "< %s >" % Sfx.juke_name()
+		"racers":
+			ttl = GAMES[id][0]
+			sub = "< %s >" % TRACKS[track_sel]
+		_:
+			ttl = GAMES[id][0]
+			sub = GAMES[id][1]
+	return [ttl, sub]
 
 func _draw_menu(ci: Node2D) -> void:
 	_backdrop(ci)
-	Minigame.text(ci, Vector2(960, 95), "PICK A GAME", 90, Color("ffe66b"))
+	Minigame.text(ci, Vector2(960, 95), "TINY RACERS", 100, Color("ffe66b"))
 	var h := minf(118.0, 830.0 / entries.size())
 	for k in entries.size():
 		var id: String = entries[k]
 		var on := k == sel
 		var r := Rect2(380 - (20 if on else 0), 175 + k * h, 1160 + (40 if on else 0), h - 14)
 		_panel(ci, r, Color("ff5fa2") if on else Color(1, 1, 1, 0.07), Color.WHITE if on else Color(1, 1, 1, 0.15), 5 if on else 2)
-		var ttl := ""
-		var sub := ""
-		match id:
-			"mix":
-				ttl = "MINIGAME MIX"
-				sub = "< %d games >  last one counts double" % MIXES[mix_sel]
-			"quit": ttl = "QUIT"
-			"gp":
-				ttl = "GRAND PRIX"
-				sub = "< %d races >  the last one picks the next track" % GPS[gp_sel]
-			"build":
-				ttl = "DRIVE YOUR OWN TRACK"
-				sub = "< %s >" % Builder.LABELS[Builder.THEMES[theme_sel]]
-			"practice":
-				ttl = "PRACTICE"
-				sub = "< %s >  solo" % Tracks.names()[trial_sel % Tracks.count()]
-			"extras":
-				ttl = "EXTRAS"
-				sub = "switch things on and off"
-			"music":
-				ttl = "JUKEBOX"
-				sub = "< %s >" % Sfx.juke_name()
-			"racers":
-				ttl = GAMES[id][0]
-				sub = "< %s >" % TRACKS[track_sel]
-			_:
-				ttl = GAMES[id][0]
-				sub = GAMES[id][1]
+		var txt := _entry_text(id)
+		var ttl: String = txt[0]
+		var sub: String = txt[1]
 		if sub == "": Minigame.text(ci, r.get_center(), ttl, 46)
 		else:
 			Minigame.text(ci, r.get_center() + Vector2(-300, 0), ttl, 38)
 			Minigame.text(ci, r.get_center() + Vector2(270, 0), sub, 27, Color("ffeeb0"))
 	if entries[sel] == "racers" and Tracks.own_file(track_sel - 1) != "":
-		Minigame.text(ci, Vector2(960, 1040), "Press Start / Esc again to remove %s" % TRACKS[track_sel] if ask_remove else "A / Enter: play      B / Backspace: players      Start / Esc: remove this track", 30, Color("ff9a9a") if ask_remove else Color("c9d4ff"))
+		Minigame.text(ci, Vector2(960, 1040), "Press Start / Esc again to remove %s" % TRACKS[track_sel] if ask_remove else "A / Enter: play      Start / Esc: remove this track", 30, Color("ff9a9a") if ask_remove else Color("c9d4ff"))
 	else:
-		Minigame.text(ci, Vector2(960, 1040), "A / Enter: play      B / Backspace: players", 30, Color("c9d4ff"))
+		Minigame.text(ci, Vector2(960, 1040), "Up/Down: game      Left/Right: track or length      A / Enter: choose", 30, Color("c9d4ff"))
 
 func _draw_offer(ci: Node2D) -> void:
 	Minigame.text(ci, Vector2(960, 755), "%s PICKS THE NEXT TRACK%s" % [Players.NAMES[gp_who], "  (DOUBLE POINTS!)" if mix_pos + 1 == mix.size() - 1 else ""], 46, Players.COLORS[gp_who])

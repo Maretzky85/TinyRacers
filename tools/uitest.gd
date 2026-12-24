@@ -1,12 +1,12 @@
 extends Node
 ## Presses real keys through the real menus, starts a race, drives, pauses, quits to menu. Saves a PNG per step.
 var dir := ""
-var steps := [[KEY_ENTER, "joined"], [KEY_RIGHT, "c1"], [KEY_RIGHT, "c2"], [KEY_RIGHT, "colour"], [KEY_DOWN, "row"], [KEY_RIGHT, "charm"], [KEY_ENTER, "menu"], [KEY_UP, "quit"], [KEY_UP, "juke"], [KEY_RIGHT, "juke2"], [KEY_RIGHT, "juke3"], [KEY_DOWN, "q"], [KEY_DOWN, "top"], [KEY_RIGHT, "track"], [KEY_ENTER, "race"], [0, "race2"], [KEY_ESCAPE, "pause"], [KEY_BACKSPACE, "back"]]
+var steps := [[KEY_UP, "quit"], [KEY_UP, "extras"], [KEY_UP, "juke"], [KEY_RIGHT, "juke2"], [KEY_DOWN, "e"], [KEY_DOWN, "q"], [KEY_DOWN, "top"], [KEY_RIGHT, "track"], [KEY_ENTER, "cars"], [KEY_RIGHT, "colour"], [KEY_DOWN, "row"], [KEY_RIGHT, "model"], [KEY_ENTER, "race"], [0, "race2"], [KEY_ESCAPE, "pause"], [KEY_BACKSPACE, "back"]]
 func _ready() -> void:
 	dir = OS.get_cmdline_user_args()[0]
 	add_child(load("res://main.tscn").instantiate())
 	await wait(0.6)
-	await snap("lobby")
+	await snap("menu")
 	for s in steps:
 		if s[0] != 0:
 			key(s[0], true)
