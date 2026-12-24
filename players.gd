@@ -1,0 +1,122 @@
+extends Node
+## Input devices + who is playing. Devices: "kb1" (arrows), "kb2" (WASD), "pad<N>", "bot".
+const PALETTE = [["RED", "ff4a4a"], ["BLUE", "38a0ff"], ["YELLOW", "ffc928"], ["GREEN", "3fd673"], ["ORANGE", "ff8a1f"],
+	["PINK", "ff7ac8"], ["PURPLE", "a566ff"], ["TURQUOISE", "2fe0d0"], ["WHITE", "f4f4f8"], ["LIME", "b8f02c"]]
+var COLORS: Array = [Color("ff4a4a"), Color("38a0ff"), Color("ffc928"), Color("3fd673")]   # per player, chosen in the lobby
+var NAMES: Array = ["RED", "BLUE", "YELLOW", "GREEN"]
+const EMPTY = {"dir": Vector2.ZERO, "action": false, "alt": false, "start": false, "back": false,
+	"action_just": false, "alt_just": false, "start_just": false, "back_just": false,
+	"gas": false, "brake": false, "nx": 0, "ny": 0, "nx_just": 0, "ny_just": 0}
+var roster: Array = []   # [{dev:String, classic:bool, score:int}]
+var st: Dictionary = {}
+
+## picks: palette index per player.
+func set_colors(picks: Array) -> void:
+	for i in picks.size():
+		NAMES[i] = PALETTE[picks[i]][0]
+		COLORS[i] = Color(PALETTE[picks[i]][1])
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_physics_priority = -100
+
+func devices() -> Array:
+	var d: Array = ["kb1", "kb2"]
+	for id in Input.get_connected_joypads():
+		d.append("pad%d" % id)
+	return d
+
+func _physics_process(_dt: float) -> void:
+	var fresh := {}
+	for dev in devices():
+		var prev: Dictionary = st.get(dev, {})
+		var s := _read(dev)
+		for k in ["action", "alt", "start", "back"]:
+			s[k + "_just"] = s[k] and not prev.get(k, true)
+		s["nx"] = int(signf(s.dir.x)) if absf(s.dir.x) > 0.5 else 0
+		s["ny"] = int(signf(s.dir.y)) if absf(s.dir.y) > 0.5 else 0
+		s["nx_just"] = s.nx if s.nx != prev.get("nx", 0) else 0
+		s["ny_just"] = s.ny if s.ny != prev.get("ny", 0) else 0
+		fresh[dev] = s
+	st = fresh
+
+func _key(k: Key) -> bool:
+	return Input.is_physical_key_pressed(k)
+
+func _axis(neg: bool, pos: bool) -> float:
+	return float(pos) - float(neg)
+
+func _read(dev: String) -> Dictionary:
+	var s: Dictionary = EMPTY.duplicate()
+	if dev == "kb1":
+		s.dir = Vector2(_axis(_key(KEY_LEFT), _key(KEY_RIGHT)), _axis(_key(KEY_UP), _key(KEY_DOWN)))
+		s.action = _key(KEY_ENTER) or _key(KEY_KP_0) or _key(KEY_KP_ENTER)
+		s.alt = s.action
+		s.start = _key(KEY_ESCAPE)
+		s.back = _key(KEY_BACKSPACE)
+		s.gas = s.dir.y < 0
+		s.brake = s.dir.y > 0
+	elif dev == "kb2":
+		s.dir = Vector2(_axis(_key(KEY_A), _key(KEY_D)), _axis(_key(KEY_W), _key(KEY_S)))
+		s.action = _key(KEY_SPACE)
+		s.alt = s.action
+		s.back = _key(KEY_Q)
+		s.gas = s.dir.y < 0
+		s.brake = s.dir.y > 0
+	else:
+		var id := int(dev.substr(3))
+		var v := Vector2(Input.get_joy_axis(id, JOY_AXIS_LEFT_X), Input.get_joy_axis(id, JOY_AXIS_LEFT_Y))
+		if v.length() < 0.25:
+			v = Vector2.ZERO
+		var dp := Vector2(
+			_axis(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_LEFT), Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_RIGHT)),
+			_axis(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_UP), Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_DOWN)))
+		if dp != Vector2.ZERO:
+			v = dp
+		s.dir = v
+		var a := Input.is_joy_button_pressed(id, JOY_BUTTON_A)
+		s.alt = Input.is_joy_button_pressed(id, JOY_BUTTON_X) or Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_SHOULDER)
+		s.action = a or s.alt
+		s.start = Input.is_joy_button_pressed(id, JOY_BUTTON_START)
+		s.back = Input.is_joy_button_pressed(id, JOY_BUTTON_B)
+		s.gas = a or Input.get_joy_axis(id, JOY_AXIS_TRIGGER_RIGHT) > 0.3
+		s.brake = Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) > 0.3
+	s.dir = s.dir.limit_length(1.0)
+	return s
+
+func get_state(dev: String) -> Dictionary:
+	return st.get(dev, EMPTY)
+
+func is_bot(i: int) -> bool:
+	return roster[i].dev == "bot"
+
+func any_just(what: String) -> bool:
+	for dev in st:
+		if st[dev].get(what + "_just", false):
+			return true
+	return false
+
+func dev_name(dev: String) -> String:
+	match dev:
+		"kb1": return "ARROWS + ENTER"
+		"kb2": return "WASD + SPACE"
+		"bot": return "BOT"
+	return "PAD %d" % (int(dev.substr(3)) + 1)
+
+## Human input -> {turn:-1..1, throttle:-1..1, item:bool} for a car with this heading.
+func drive_input(i: int, heading: float) -> Dictionary:
+	var r: Dictionary = roster[i]
+	var s := get_state(r.dev)
+	if r.classic:
+		var thr := 0.0
+		if s.gas: thr = 1.0
+		if s.brake: thr = -0.6
+		return {"turn": s.dir.x, "throttle": thr, "item": s.alt_just}
+	return point_at(s.dir, heading, s.action_just)
+
+## "Point the stick where you want to go" steering. Also what bots use.
+func point_at(dir: Vector2, heading: float, item := false) -> Dictionary:
+	if dir.length() < 0.2:
+		return {"turn": 0.0, "throttle": 0.0, "item": item}
+	var diff := angle_difference(heading, dir.angle())
+	return {"turn": clampf(diff * 3.5, -1.0, 1.0), "throttle": 1.0 if absf(diff) < 1.9 else 0.55, "item": item}

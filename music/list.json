@@ -1,0 +1,27 @@
+[
+ {
+  "id": "redline_sunrise",
+  "name": "Redline Sunrise",
+  "bpm": 140
+ },
+ {
+  "id": "rubber_shoulder",
+  "name": "Rubber Shoulder",
+  "bpm": 118
+ },
+ {
+  "id": "tunnel_nine",
+  "name": "Tunnel Nine",
+  "bpm": 135
+ },
+ {
+  "id": "sodium_lights",
+  "name": "Sodium Lights",
+  "bpm": 105
+ },
+ {
+  "id": "panic_gearbox",
+  "name": "Panic Gearbox",
+  "bpm": 160
+ }
+]

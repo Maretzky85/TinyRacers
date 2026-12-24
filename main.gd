@@ -1,0 +1,337 @@
+extends Node
+## Lobby -> menu -> game -> results. Everything is driven by whichever players have joined.
+const GAMES = {
+	"racers": ["TINY RACERS", "Keep up with the pack"],
+	"sumo": ["SUMO BUMPERS", "Knock everyone off the arena"],
+	"bombtag": ["BOMB TAG", "Don't be holding it"]}
+const Tracks = preload("res://games/tracks.gd")
+var TRACKS: Array = ["RANDOM"] + Tracks.names()
+const MIXES = [3, 6, 9]
+const BONUS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
+var state := "lobby"
+var joined: Array = []      # [{dev, classic, ready}]
+var total := 4              # players including bots
+var entries: Array = []     # menu ids
+var sel := 0
+var track_sel := 0
+var mix_sel := 0
+var game: Minigame
+var game_id := ""
+var mix: Array = []
+var mix_pos := -1           # -1 = single game
+var ranking: Array = []
+var gain: Array = []
+var t := 0.0
+var paused := false
+var ui: Painter
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	randomize()
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	ui = Painter.make(layer, _draw_ui)
+	entries = ["racers", "mix"]
+	for g in ["sumo", "bombtag"]:
+		if ResourceLoader.exists("res://games/%s.gd" % g): entries.append(g)
+	entries.append("music")
+	entries.append("quit")
+	Sfx.play_music("menu")
+
+func _go(s: String) -> void:
+	state = s
+	t = 0.0
+
+func _physics_process(dt: float) -> void:
+	t += dt
+	match state:
+		"lobby": _lobby()
+		"menu": _menu()
+		"play":
+			if paused:
+				if Players.any_just("back"):
+					_set_pause(false)
+					_to_menu()
+				elif Players.any_just("start") or Players.any_just("action"): _set_pause(false)
+			elif Players.any_just("start"): _set_pause(true)
+		"result":
+			if t > 1.0 and Players.any_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
+			elif Players.any_just("back") and t > 1.0: _to_menu()
+
+func _set_pause(p: bool) -> void:
+	paused = p
+	get_tree().paused = p
+
+func _lobby() -> void:
+	for dev in Players.devices():
+		var s := Players.get_state(dev)
+		var me = null
+		for j in joined:
+			if j.dev == dev: me = j
+		if me == null:
+			if (s.action_just or s.start_just and dev != "kb1") and joined.size() < 4:
+				joined.append({"dev": dev, "classic": false, "charm": false, "ready": false, "row": 0, "color": _free_color(joined.size(), 1)})
+				total = maxi(total, joined.size())
+				Sfx.play("pick")
+			continue
+		if s.back_just:
+			if me.ready: me.ready = false
+			else: joined.erase(me)
+			Sfx.play("splat", -8)
+		elif s.action_just:
+			me.ready = not me.ready
+			Sfx.play("beep")
+		elif s.ny_just != 0 and not me.ready:
+			me.row = posmod(int(me.row) + int(s.ny_just), 3)
+			Sfx.play("bump", -8)
+		elif s.nx_just != 0 and not me.ready:
+			match int(me.row):
+				0: me.color = _free_color(int(me.color) + int(s.nx_just), int(s.nx_just))
+				1:
+					var mode := posmod((2 if me.classic else int(me.charm)) + int(s.nx_just), 3)
+					me.classic = mode == 2
+					me.charm = mode == 1
+				2: total = clampi(total + int(s.nx_just), maxi(2, joined.size()), 4)
+			Sfx.play("bump", -6)
+	_colors()
+	if joined.size() > 0 and joined.all(func(j): return j.ready):
+		Players.roster = []
+		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "score": 0})
+		while Players.roster.size() < total: Players.roster.append({"dev": "bot", "classic": false, "score": 0})
+		Sfx.play("go")
+		_go("menu")
+
+## First palette colour from k onwards (in direction d) that no other player has.
+func _free_color(k: int, d: int) -> int:
+	k = posmod(k, Players.PALETTE.size())
+	while joined.any(func(j): return j.color == k): k = posmod(k + d, Players.PALETTE.size())
+	return k
+
+## Players keep their pick, bots take what is left.
+func _colors() -> void:
+	var picks := joined.map(func(j): return j.color)
+	var k := 0
+	while picks.size() < 4:
+		if not picks.has(k): picks.append(k)
+		k += 1
+	Players.set_colors(picks)
+
+func _menu() -> void:
+	if t < 0.2: return
+	for j in joined:
+		var s := Players.get_state(j.dev)
+		if s.ny_just != 0:
+			sel = posmod(sel + int(s.ny_just), entries.size())
+			Sfx.play("bump", -8)
+		if s.nx_just != 0:
+			if entries[sel] == "racers": track_sel = posmod(track_sel + int(s.nx_just), TRACKS.size())
+			if entries[sel] == "mix": mix_sel = posmod(mix_sel + int(s.nx_just), MIXES.size())
+			if entries[sel] == "music": Sfx.juke_step(int(s.nx_just))
+			Sfx.play("bump", -8)
+		if s.back_just:
+			for q in joined: q.ready = false
+			_go("lobby")
+			return
+		if s.action_just:
+			Sfx.play("pick")
+			_choose(entries[sel])
+			return
+
+func _choose(id: String) -> void:
+	if id == "quit":
+		get_tree().quit()
+		return
+	if id == "music":
+		Sfx.juke_step(1)
+		return
+	for r in Players.roster: r.score = 0
+	mix_pos = -1
+	if id == "mix":
+		mix = []
+		var bag: Array = []
+		while mix.size() < int(MIXES[mix_sel]):
+			if bag.is_empty():
+				bag = entries.filter(func(e): return GAMES.has(e))
+				bag.shuffle()
+				if mix.size() > 0 and bag[-1] == mix[-1]: bag.reverse()
+			mix.append(bag.pop_back())
+		mix_pos = 0
+		_launch(mix[0], {"rounds": 2})
+	else:
+		_launch(id, {"track": track_sel - 1} if id == "racers" else {})
+
+func _launch(id: String, o: Dictionary) -> void:
+	game_id = id
+	game = load("res://games/%s.gd" % id).new()
+	game.opts = o
+	game.process_mode = Node.PROCESS_MODE_PAUSABLE
+	game.finished.connect(_on_finished)
+	add_child(game)
+	_go("play")
+
+func _on_finished(r: Array) -> void:
+	ranking = r
+	gain = []
+	gain.resize(r.size())
+	gain.fill(0)
+	if mix_pos >= 0:
+		var mul := 2 if mix_pos == mix.size() - 1 else 1
+		for k in r.size():
+			gain[r[k]] = BONUS[r.size()][k] * mul
+			Players.roster[r[k]].score += gain[r[k]]
+		if mix_pos == mix.size() - 1:
+			ranking = r.duplicate()
+			ranking.sort_custom(func(a, b): return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else r.find(a) < r.find(b))
+	_drop_game.call_deferred()
+	Sfx.play("win")
+	Sfx.play_music("menu")
+	_go("result")
+
+func _drop_game() -> void:
+	if is_instance_valid(game): game.queue_free()
+	game = null
+
+func _next() -> void:
+	if mix_pos >= 0 and mix_pos < mix.size() - 1:
+		mix_pos += 1
+		_launch(mix[mix_pos], {"rounds": 2})
+	else: _to_menu()
+
+func _to_menu() -> void:
+	_drop_game()
+	Sfx.play_music("menu")
+	_go("menu")
+
+# ---------------------------------------------------------------- drawing
+func _panel(ci: Node2D, r: Rect2, col: Color, border: Color, bw := 6) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(24)
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	ci.draw_style_box(sb, r)
+
+func _backdrop(ci: Node2D) -> void:
+	ci.draw_rect(Rect2(0, 0, 1920, 1080), Color("2a2350"))
+	var tm := Time.get_ticks_msec() / 1000.0
+	for i in 16:
+		var x := fposmod(i * 260.0 + tm * 40.0, 2400.0) - 300.0
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + 110, 0), Vector2(x - 190, 1080), Vector2(x - 300, 1080)]), Color(1, 1, 1, 0.025))
+
+func _toy(ci: Node2D, p: Vector2, s: float, col: Color, ang := 0.0) -> void:
+	ci.draw_set_transform(p, ang, Vector2(s, s))
+	for w in [Vector2(-18, -17), Vector2(18, -17), Vector2(-18, 17), Vector2(18, 17)]:
+		ci.draw_rect(Rect2(w - Vector2(8, 5), Vector2(16, 10)), Color("16141f"))
+	_panel_small(ci, Rect2(-29, -14, 58, 28), col)
+	ci.draw_rect(Rect2(-28, -4, 56, 8), Color(1, 1, 1, 0.85))
+	_panel_small(ci, Rect2(-14, -11, 26, 22), Color("20283a"))
+	_panel_small(ci, Rect2(-10, -9, 15, 18), col.lightened(0.15))
+	ci.draw_set_transform(Vector2.ZERO)
+
+func _panel_small(ci: Node2D, r: Rect2, col: Color) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(7)
+	ci.draw_style_box(sb, r)
+
+func _draw_ui(ci: Node2D) -> void:
+	match state:
+		"lobby": _draw_lobby(ci)
+		"menu": _draw_menu(ci)
+		"result": _draw_result(ci)
+		"play":
+			if paused:
+				ci.draw_rect(Rect2(0, 0, 1920, 1080), Color(0, 0, 0, 0.65))
+				Minigame.text(ci, Vector2(960, 420), "PAUSED", 150)
+				Minigame.text(ci, Vector2(960, 600), "A / Enter: continue", 52)
+				Minigame.text(ci, Vector2(960, 680), "B / Backspace: quit to menu", 52, Color("ff9a9a"))
+
+func _draw_lobby(ci: Node2D) -> void:
+	_backdrop(ci)
+	Minigame.text(ci, Vector2(960, 140), "TINY RACERS", 150, Color("ffe66b"))
+	Minigame.text(ci, Vector2(960, 255), "& party games", 50)
+	for i in 4:
+		var r := Rect2(90 + i * 445, 350, 405, 470)
+		var c := r.get_center()
+		var col: Color = Players.COLORS[i]
+		if i < joined.size():
+			var j: Dictionary = joined[i]
+			_panel(ci, r, col.darkened(0.65), col, 12 if j.ready else 5)
+			_toy(ci, Vector2(c.x, 450), 3.0, col, -0.25 + 0.06 * sin(t * 4.0 + i))
+			Minigame.text(ci, Vector2(c.x, 550), Players.dev_name(j.dev), 30, Color("c9d4ff"))
+			var rows := [Players.NAMES[i], "PRO: steer + gas" if j.classic else ("LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
+			for q in 3:
+				var on: bool = int(j.row) == q and not j.ready
+				var y := 605.0 + q * 52
+				if on: _panel(ci, Rect2(r.position.x + 18, y - 23, r.size.x - 36, 46), Color(1, 1, 1, 0.16), Color.WHITE, 2)
+				Minigame.text(ci, Vector2(c.x, y), "< %s >" % rows[q] if on else rows[q], 29, [col, Color("7dffa0") if j.charm else Color.WHITE, Color("c9d4ff")][q])
+			Minigame.text(ci, Vector2(c.x, 782), "READY!" if j.ready else "press again when ready", 46 if j.ready else 26, Color("7dffa0") if j.ready else Color.WHITE)
+		elif i < total:
+			_panel(ci, r, Color(1, 1, 1, 0.05), col.darkened(0.3), 4)
+			_toy(ci, Vector2(c.x, 500), 3.6, col.darkened(0.45), -0.25)
+			Minigame.text(ci, Vector2(c.x, 640), "BOT", 50, col)
+			Minigame.text(ci, Vector2(c.x, 745), "press A / Enter / Space", 28)
+			Minigame.text(ci, Vector2(c.x, 780), "to join", 28)
+		else:
+			_panel(ci, r, Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.15), 3)
+			Minigame.text(ci, c, "EMPTY", 40, Color(1, 1, 1, 0.4))
+	Minigame.text(ci, Vector2(960, 895), "Up/Down: colour, driving style, bots      Left/Right: change", 36)
+	Minigame.text(ci, Vector2(960, 965), "Keyboard: arrows + Enter, or WASD + Space      B / Backspace: leave", 32, Color("c9d4ff"))
+
+func _draw_menu(ci: Node2D) -> void:
+	_backdrop(ci)
+	Minigame.text(ci, Vector2(960, 95), "PICK A GAME", 90, Color("ffe66b"))
+	var h := minf(118.0, 830.0 / entries.size())
+	for k in entries.size():
+		var id: String = entries[k]
+		var on := k == sel
+		var r := Rect2(380 - (20 if on else 0), 175 + k * h, 1160 + (40 if on else 0), h - 14)
+		_panel(ci, r, Color("ff5fa2") if on else Color(1, 1, 1, 0.07), Color.WHITE if on else Color(1, 1, 1, 0.15), 5 if on else 2)
+		var ttl := ""
+		var sub := ""
+		match id:
+			"mix":
+				ttl = "MINIGAME MIX"
+				sub = "< %d games >  last one counts double" % MIXES[mix_sel]
+			"quit": ttl = "QUIT"
+			"music":
+				ttl = "JUKEBOX"
+				sub = "< %s >" % Sfx.juke_name()
+			"racers":
+				ttl = GAMES[id][0]
+				sub = "< %s >" % TRACKS[track_sel]
+			_:
+				ttl = GAMES[id][0]
+				sub = GAMES[id][1]
+		if sub == "": Minigame.text(ci, r.get_center(), ttl, 46)
+		else:
+			Minigame.text(ci, r.get_center() + Vector2(0, -20), ttl, 46)
+			Minigame.text(ci, r.get_center() + Vector2(0, 30), sub, 28, Color("ffeeb0"))
+	Minigame.text(ci, Vector2(960, 1040), "A / Enter: play      B / Backspace: players", 30, Color("c9d4ff"))
+
+func _draw_result(ci: Node2D) -> void:
+	_backdrop(ci)
+	var final := mix_pos < 0 or mix_pos == mix.size() - 1
+	var win: int = ranking[0]
+	Minigame.text(ci, Vector2(960, 120), Players.NAMES[win] + (" WINS!" if final else " TAKES " + GAMES[game_id][0] + "!"), 120 if final else 80, Players.COLORS[win])
+	var order: Array = ranking.duplicate()
+	if mix_pos >= 0 and not final:
+		order.sort_custom(func(a, b): return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else ranking.find(a) < ranking.find(b))
+	for k in order.size():
+		var i: int = order[k]
+		var slide := clampf(t * 3.0 - k * 0.3, 0.0, 1.0)
+		var r := Rect2(360 + (1.0 - slide) * 1600.0, 250 + k * 150, 1200, 126)
+		_panel(ci, r, Players.COLORS[i].darkened(0.6), Players.COLORS[i], 6)
+		Minigame.text(ci, r.position + Vector2(70, 63), str(k + 1), 70)
+		_toy(ci, r.position + Vector2(210, 63), 2.0, Players.COLORS[i], sin(t * 8.0) * 0.2 if k == 0 else 0.0)
+		Minigame.text(ci, r.position + Vector2(520, 63), Players.NAMES[i] + (" (bot)" if Players.is_bot(i) else ""), 56, Players.COLORS[i])
+		if mix_pos >= 0:
+			Minigame.text(ci, r.position + Vector2(1090, 63), str(Players.roster[i].score), 72)
+			if gain[i] > 0: Minigame.text(ci, r.position + Vector2(930, 63), "+%d" % gain[i], 50, Color("7dffa0"))
+	var foot := "A / Enter: menu"
+	if not final:
+		var last := mix_pos + 1 == mix.size() - 1
+		foot = "Next (%d/%d): %s%s" % [mix_pos + 2, mix.size(), GAMES[mix[mix_pos + 1]][0], "  DOUBLE POINTS!" if last else ""]
+	Minigame.text(ci, Vector2(960, 950), foot, 50, Color("ffe66b"))
