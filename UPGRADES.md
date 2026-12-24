@@ -3,13 +3,13 @@ One upgrade = one commit. Each has a switch in the EXTRAS menu where possible (`
 Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
-1. Crazy rounds: now and then a round has a silly rule (ice, all giant, moon jumps, rockets only, turbo)
 2. Rematch straight from the result screen
 3. Coins on the road: collect ten for a present of your choice
 4. BIG: time trial against your own ghost
 
 
 ## Done
+- Crazy rounds: ice, huge, tiny, moon jumps, rockets, turbo
 - Shortcuts: narrow trails, closed to the leader
 - BIG: car football, 2 v 2, four kinds of ball
 - UFO and police events, both after the leader

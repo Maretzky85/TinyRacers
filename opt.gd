@@ -22,6 +22,7 @@ const DEFS = [   # id, label, what it does, on by default
 	["photo", "PHOTO FINISH", "Slow motion and a real snapshot when a round is won", true],
 	["visitors", "UFO AND POLICE", "Sometimes they come for whoever is leading", true],
 	["cuts", "SHORTCUTS", "Narrow trails across the corners; the leader gets stuck on them", true],
+	["crazy", "CRAZY ROUNDS", "One round in three has a silly rule", true],
 	["night", "NIGHT RACES", "One race in four is run by headlight", true],
 	["weather", "WEATHER", "Sometimes rain or snow: less grip", true],
 	["hazards", "MOVING HAZARDS", "Trams, sprinkler, toast, trains...", true],

@@ -12,6 +12,8 @@ var guests = null
 const Shortcuts = preload("res://games/shortcuts.gd")
 var on_cut: Array[int] = []     # which shortcut a car is on, -1 = none
 var bot_cut: Array[int] = []    # the one a bot has decided to take
+const RULES = {"ice": "THE ROAD IS ICE!", "giant": "EVERYBODY IS HUGE!", "moon": "MOON JUMPS!", "rockets": "ROCKETS FOR EVERYONE!", "turbo": "TURBO ROUND!", "tiny": "TINY TINY RACERS!"}
+var rule := ""                  # this round's silly rule
 const Bees = preload("res://games/bees.gd")
 var bees = null
 const Hazards = preload("res://games/hazards.gd")
@@ -252,6 +254,8 @@ func _start_round(from: int) -> void:
 	boxes = boxes.filter(func(q): return not q.has("life"))
 	next_event = randf_range(5.0, 8.0)
 	jackpot = 2 if luck and round_no > 1 and randf() < 0.35 else 1
+	rule = RULES.keys().pick_random() if Opt.on("crazy") and round_no > 1 and randf() < 0.34 else ""
+	rule = str(opts.get("rule", rule))   # tools/demo.gd
 	no_human_t = 0.0
 	oils.clear()
 	rockets.clear()
@@ -555,7 +559,7 @@ func _race(dt: float) -> void:
 	for a in n:
 		for b in range(a + 1, n):
 			if cars[a].alive and cars[b].alive and fall_t[a] <= 0.0 and fall_t[b] <= 0.0 and _level(a) == _level(b) and absf(alt[a] - alt[b]) < 30.0:
-				var hit := Car.collide(cars[a], cars[b], 1.1)
+				var hit := Car.collide(cars[a], cars[b], 1.1, {"giant": 1.5, "tiny": 0.8}.get(rule, 1.0))
 				if (big_t[a] > 0.0) != (big_t[b] > 0.0) and cars[a].position.distance_to(cars[b].position) < 72.0:
 					var small := b if big_t[a] > 0.0 else a
 					if _hit(small, 0.9):
@@ -648,6 +652,16 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 			if p.kind == "slip": gr *= 0.22
 			else: sp *= 0.55
 	if sky and not deck: gr *= sky.grip
+	match rule:
+		"ice": gr *= 0.3
+		"turbo": sp *= 1.25
+		"moon":   # hop, hop, hop
+			if valt[i] <= 0.0 and c.vel.length() > 260.0 and fmod(clock + i * 0.4, 2.2) < dt and not deck and on_cut[i] < 0 and _start_ok(prog[i]):
+				valt[i] = 330.0
+				alt[i] = 1.0
+				Sfx.play("pop", -12, 0.8)
+		"rockets":
+			if item[i] == "" and fmod(st_t + i * 0.7, 3.2) < dt: item[i] = "rocket"
 	star_t[i] = maxf(0.0, star_t[i] - dt)
 	zap_t[i] = maxf(0.0, zap_t[i] - dt)
 	if star_t[i] > 0.0:
@@ -656,7 +670,7 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 		_puff(c.position, 1, Color.from_hsv(fmod(clock * 1.7, 1.0), 0.7, 1.0), 70)
 	elif zap_t[i] > 0.0: sp *= 0.62
 	big_t[i] = maxf(0.0, big_t[i] - dt)
-	c.scale = Vector2.ONE * lerpf(c.scale.x, 1.9 if big_t[i] > 0.0 else 1.0, 1.0 - exp(-9.0 * dt))
+	c.scale = Vector2.ONE * lerpf(c.scale.x, (1.9 if big_t[i] > 0.0 else 1.0) * {"giant": 1.6, "tiny": 0.75}.get(rule, 1.0), 1.0 - exp(-9.0 * dt))
 	if big_t[i] > 0.0: sp *= 1.08
 	if hook_t[i] > 0.0:
 		var o := cars[hook_to[i]]
@@ -784,7 +798,7 @@ func _fly(i: int, dt: float) -> void:
 	stats[i].air += dt
 	c.immune_t = maxf(c.immune_t, 0.05)
 	c.rotation = c.heading
-	valt[i] -= GRAVITY * dt
+	valt[i] -= GRAVITY * (0.45 if rule == "moon" else 1.0) * dt
 	alt[i] += valt[i] * dt
 	if alt[i] <= 0.0:
 		alt[i] = 0.0
@@ -1284,6 +1298,7 @@ func _draw_hud(ci: Node2D) -> void:
 			text(ci, Vector2(960, 200), trk.name + (" REVERSED" if backwards else "") + (" BY NIGHT" if night else "") + ("" if not sky else (" IN THE RAIN" if sky.kind == "rain" else " IN THE SNOW")), 80)
 			text(ci, Vector2(960, 940), "Keep up! Falling off the screen costs a heart.", 48)
 		else:
+			if rule != "": text(ci, Vector2(960, 640), RULES[rule], 100, Color("ff9ad8"))
 			text(ci, Vector2(960, 200), "ROUND %d" % round_no if jackpot == 1 else "JACKPOT ROUND: DOUBLE POINTS!", 64 if jackpot == 1 else 84, Color.WHITE if jackpot == 1 else Color("ffe66b"))
 	elif state == "race" and st_t < 0.7:
 		text(ci, Vector2(960, 420), "GO!", 240, Color("7dffa0"))

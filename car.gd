@@ -89,13 +89,13 @@ func slip() -> float:
 	return absf(vel.dot(Vector2.from_angle(heading).orthogonal()))
 
 ## Push two cars apart and bounce. Returns impact speed (0 = no contact).
-static func collide(a: Car, b: Car, bounce := 0.9) -> float:
+static func collide(a: Car, b: Car, bounce := 0.9, size := 1.0) -> float:
 	var d := b.position - a.position
 	var dist := d.length()
-	if dist >= RADIUS * 2.0:
+	if dist >= RADIUS * 2.0 * size:
 		return 0.0
 	var n := d / dist if dist > 0.01 else Vector2.RIGHT
-	var push := (RADIUS * 2.0 - dist) * 0.5
+	var push := (RADIUS * 2.0 * size - dist) * 0.5
 	a.position -= n * push
 	b.position += n * push
 	var rel := (a.vel - b.vel).dot(n)
