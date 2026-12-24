@@ -4,9 +4,9 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Open
 
-8. New tracks and themes (bathroom, kitchen, pool table)
 
 ## Done
+- Two themes: BATHROOM and POOL TABLE, also for own tracks
 - Win counter in the lobby
 - Teams 2 v 2 (off by default)
 - Santa event: a sleigh drops presents on the road
