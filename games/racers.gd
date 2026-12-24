@@ -14,6 +14,9 @@ var on_cut: Array[int] = []     # which shortcut a car is on, -1 = none
 var bot_cut: Array[int] = []    # the one a bot has decided to take
 const RULES = {"ice": "THE ROAD IS ICE!", "giant": "EVERYBODY IS HUGE!", "moon": "MOON JUMPS!", "rockets": "ROCKETS FOR EVERYONE!", "turbo": "TURBO ROUND!", "tiny": "TINY TINY RACERS!"}
 var rule := ""                  # this round's silly rule
+const Trial = preload("res://games/trial.gd")
+var trial = null                # practice mode, see trial.gd
+var haz_on := false
 const Bees = preload("res://games/bees.gd")
 var bees = null
 const Hazards = preload("res://games/hazards.gd")
@@ -106,12 +109,14 @@ var last_winner := 0
 
 func _ready() -> void:
 	var ti := int(str(opts.get("track", -1)))
-	backwards = Opt.on("reverse") and randf() < 0.25
+	var solo := opts.has("trial")
+	haz_on = Opt.on("hazards") and not solo
+	backwards = not solo and Opt.on("reverse") and randf() < 0.25
 	if opts.has("reverse"): backwards = int(opts.reverse) == 1   # tools/demo.gd
 	trk = Features.decorate(Tracks.get_track(ti if ti >= 0 else randi() % Tracks.count(), backwards))
 	target = int(str(opts.get("target", 9)))
 	rounds = int(str(opts.get("rounds", 0)))
-	luck = str(opts.get("luck", 1)) != "0" and Opt.on("luck")
+	luck = str(opts.get("luck", 1)) != "0" and Opt.on("luck") and not solo
 	teams = n == 4 and Opt.on("teams")
 	if teams and not opts.has("target"): target = 15   # points of two players together
 	pts = trk.pts
@@ -134,7 +139,7 @@ func _ready() -> void:
 	once.call(Features.draw_jumps, 1)
 	Painter.make(self, func(ci): Features.draw_sliding(ci, trk, clock), 1)
 	Painter.make(self, _draw_ground, 1)
-	if Opt.on("hazards"):
+	if haz_on:
 		haz = Hazards.new()
 		haz.race = self
 		add_child(haz)
@@ -149,11 +154,11 @@ func _ready() -> void:
 		sky.race = self
 		sky.kind = w
 		add_child(sky)
-	if Opt.on("visitors"):
+	if Opt.on("visitors") and not solo:
 		guests = Visitors.new()
 		guests.race = self
 		add_child(guests)
-	if Opt.on("bees"):
+	if Opt.on("bees") and not solo:
 		bees = Bees.new()
 		bees.race = self
 		add_child(bees)
@@ -190,6 +195,13 @@ func _ready() -> void:
 		dark.race = self
 		add_child(dark)
 	Sfx.play_music("race")
+	if solo:
+		trial = Trial.new()
+		trial.race = self
+		trial.keep = Opt.save or opts.has("saveghost")
+		add_child(trial)
+		trial.setup()
+		boxes.clear()
 	_start_round(0)
 	cam.position = _cam_target()
 
@@ -211,7 +223,7 @@ func _start_round(from: int) -> void:
 	if sky: sky.reset()
 	if bees: bees.reset()
 	if guests: guests.reset()
-	if Opt.on("hazards"): haz.reset()
+	if haz_on: haz.reset()
 	round_no += 1
 	start_i = from
 	for step in 60:   # don't start in the middle of a corner
@@ -292,6 +304,7 @@ func _physics_process(dt: float) -> void:
 			if left <= 0:
 				state = "race"
 				st_t = 0.0
+				if trial: trial.go(start_i + np * 4)
 				Sfx.play("go")
 		"race":
 			_race(dt)
@@ -577,7 +590,12 @@ func _race(dt: float) -> void:
 	if sky: sky.step(dt)
 	if bees: bees.step(dt)
 	if guests: guests.step(dt)
-	if Opt.on("hazards"): haz.step(dt)
+	if haz_on: haz.step(dt)
+	if trial:
+		st_t = minf(st_t, 9.0)   # no sudden death
+		hearts[0] = HEARTS
+		trial.step(dt)
+		return
 	# Elimination: off the screen
 	var v := _view().grow(26.0)
 	var gone := _alive().filter(func(i): return fall_t[i] <= 0.0 and not v.has_point(cars[i].position) and i != lead)
@@ -1250,10 +1268,11 @@ func _heart(ci: CanvasItem, p: Vector2, c: Color) -> void:
 
 func _draw_hud(ci: Node2D) -> void:
 	if sky: sky.overlay(ci)
-	if Opt.on("hazards"): haz.overlay(ci)
+	if haz_on: haz.overlay(ci)
+	if trial: trial.hud(ci)
 	var w := 300.0
 	var x0 := 960.0 - (w + 16.0) * n * 0.5 + 8.0
-	for i in n:
+	for i in (0 if trial else n):
 		var r := Rect2(x0 + i * (w + 16.0), 16, w, 74)
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.08, 0.07, 0.12, 0.85)

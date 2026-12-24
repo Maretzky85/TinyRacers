@@ -17,6 +17,9 @@ var total := 4              # players including bots
 var entries: Array = []     # menu ids
 var sel := 0
 var track_sel := 0
+var trial_sel := 0
+var chooser: Dictionary = {}
+var party: Array = []       # the full roster while one player practises
 var ask_remove := false     # own track: the button must be pressed twice
 var mix_sel := 0
 var game: Minigame
@@ -43,7 +46,7 @@ func _ready() -> void:
 	layer.layer = 50
 	add_child(layer)
 	ui = Painter.make(layer, _draw_ui)
-	entries = ["racers", "gp", "build", "mix"]
+	entries = ["racers", "gp", "practice", "build", "mix"]
 	for g in ["football", "sumo", "bombtag"]:
 		if ResourceLoader.exists("res://games/%s.gd" % g): entries.append(g)
 	entries.append("music")
@@ -164,6 +167,7 @@ func _menu() -> void:
 			Sfx.play("bump", -8)
 		if s.nx_just != 0:
 			if entries[sel] == "racers": track_sel = posmod(track_sel + int(s.nx_just), TRACKS.size())
+			if entries[sel] == "practice": trial_sel = posmod(trial_sel + int(s.nx_just), Tracks.count())
 			if entries[sel] == "gp": gp_sel = posmod(gp_sel + int(s.nx_just), GPS.size())
 			if entries[sel] == "build": theme_sel = posmod(theme_sel + int(s.nx_just), Builder.THEMES.size())
 			if entries[sel] == "mix": mix_sel = posmod(mix_sel + int(s.nx_just), MIXES.size())
@@ -183,6 +187,7 @@ func _menu() -> void:
 			return
 		if s.action_just:
 			Sfx.play("pick")
+			chooser = j
 			_choose(entries[sel])
 			return
 
@@ -238,6 +243,15 @@ func _choose(id: String) -> void:
 		return
 	if id == "build":
 		_build_track()
+		return
+	if id == "practice":
+		var who := maxi(joined.find(chooser), 0)
+		party = Players.roster
+		mix_pos = -1
+		gp = false
+		Players.roster = [party[who]]
+		if who < joined.size(): Players.set_colors([joined[who].color])
+		_launch("racers", {"trial": 1, "track": trial_sel, "weather": "none", "night": 0})
 		return
 	if id == "extras":
 		_go("extras")
@@ -326,6 +340,10 @@ func _next() -> void:
 	else: _to_menu()
 
 func _to_menu() -> void:
+	if not party.is_empty():
+		Players.roster = party
+		party = []
+		_colors()
 	_drop_game()
 	Sfx.play_music("menu")
 	_go("menu")
@@ -443,6 +461,9 @@ func _draw_menu(ci: Node2D) -> void:
 			"build":
 				ttl = "DRIVE YOUR OWN TRACK"
 				sub = "< %s >" % Builder.LABELS[Builder.THEMES[theme_sel]]
+			"practice":
+				ttl = "PRACTICE"
+				sub = "< %s >  solo" % Tracks.names()[trial_sel % Tracks.count()]
 			"extras":
 				ttl = "EXTRAS"
 				sub = "switch things on and off"

@@ -5,10 +5,10 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 ## Open
 2. Rematch straight from the result screen
 3. Coins on the road: collect ten for a present of your choice
-4. BIG: time trial against your own ghost
 
 
 ## Done
+- BIG: Practice alone with lap times and your own ghost
 - Crazy rounds: ice, huge, tiny, moon jumps, rockets, turbo
 - Shortcuts: narrow trails, closed to the leader
 - BIG: car football, 2 v 2, four kinds of ball
