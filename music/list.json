@@ -23,5 +23,30 @@
   "id": "panic_gearbox",
   "name": "Panic Gearbox",
   "bpm": 160
+ },
+ {
+  "id": "flip_flop_pitstop",
+  "name": "Flip-Flop Pitstop",
+  "bpm": 150
+ },
+ {
+  "id": "frosty_hairpin",
+  "name": "Frosty Hairpin",
+  "bpm": 128
+ },
+ {
+  "id": "midnight_mileage",
+  "name": "Midnight Mileage",
+  "bpm": 96
+ },
+ {
+  "id": "borrowed_keys",
+  "name": "Borrowed Keys",
+  "bpm": 125
+ },
+ {
+  "id": "sixth_gear_sky",
+  "name": "Sixth Gear Sky",
+  "bpm": 165
  }
 ]
