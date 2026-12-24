@@ -38,6 +38,7 @@ var back_t: Array[float] = []   # just returned: show the name
 var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
+var honk_t: Array[float] = []   # counts down after a honk
 var big_t: Array[float] = []    # giant
 var bubble: Array[bool] = []    # blocks the next hit
 var hook_t: Array[float] = []   # being pulled towards hook_to
@@ -130,7 +131,7 @@ func _ready() -> void:
 		prog.append(0); item.append(""); fall_t.append(0.0); stuck_t.append(0.0); lost_t.append(0.0)
 		bot_off.append(0.0); bot_skill.append(0.9); bot_item_t.append(1.0); score.append(0); gained.append(0)
 		hearts.append(HEARTS); away.append(false); back_t.append(0.0); alt.append(0.0); valt.append(0.0); star_t.append(0.0); zap_t.append(0.0)
-		big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
+		honk_t.append(0.0); big_t.append(0.0); bubble.append(false); hook_t.append(0.0); hook_to.append(0)
 		charm.append(bool(Players.roster[i].get("charm", false)))
 		stats.append({"falls": 0.0, "hits": 0.0, "air": 0.0, "gifts": 0.0, "bumps": 0.0})
 	Painter.make(self, _draw_fx, 7)
@@ -520,6 +521,10 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	else:
 		inp = Players.drive_input(i, c.heading)
 		if charm[i]: _assist(i, inp)
+	honk_t[i] = maxf(0.0, honk_t[i] - dt)
+	if inp.item and item[i] == "" and honk_t[i] <= 0.0 and Opt.on("horn"):
+		honk_t[i] = 0.5
+		Sfx.play("horn", -9, 1.25 / sqrt(c.mass))
 	if inp.item and item[i] != "" and c.spin_t <= 0.0: _use_item(i)
 	var before := c.position
 	c.drive(dt, inp.turn, inp.throttle, sp, gr)
@@ -986,6 +991,9 @@ func _draw_fx(ci: Node2D) -> void:
 			ci.draw_circle(c.position + Vector2(0, -52), 21, Color(1, 1, 1, 0.92))
 			draw_item(ci, item[i], c.position + Vector2(0, -52), 1.0)
 		if charm[i]: _clover(ci, c.position + Vector2(-30, -30), 1.0)
+		if honk_t[i] > 0.0:
+			var u := 1.0 - honk_t[i] / 0.5
+			for q in 3: ci.draw_arc(c.position + Vector2.from_angle(c.heading) * 20.0, 26.0 + 22.0 * q + 30.0 * u, c.heading - 0.5, c.heading + 0.5, 10, Color(1, 1, 1, 0.9 * (1.0 - u)), 6.0)
 		if bubble[i]:
 			ci.draw_circle(c.position, 40.0, Color(0.6, 0.88, 1.0, 0.25))
 			ci.draw_arc(c.position, 40.0, 0, TAU, 32, Color(0.85, 0.96, 1.0, 0.9), 4.0)
