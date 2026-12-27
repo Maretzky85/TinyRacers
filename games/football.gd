@@ -1,7 +1,8 @@
 extends Minigame
-## CAR FOOTBALL: two against two on a lawn with one big ball. The button is a dash, which also shoots harder.
+## CAR FOOTBALL: two against two, or everybody for themselves with a goal on each side. One big ball. The button is a dash, which also shoots harder.
 ## A new kind of ball may come after every goal, the goal of the leading team grows, and the last seconds count double.
-const PITCH = Rect2(170, 170, 1580, 830)
+const WIDE = Rect2(170, 170, 1580, 830)
+const SQUARE = Rect2(400, 170, 1120, 830)      # all for all: a goal on every side
 const MID = Vector2(960, 585)
 const CORNER = 150.0          # the corners are round, so the ball never gets stuck there
 const GOAL = 135.0            # half the width of a goal
@@ -9,9 +10,6 @@ const DEEP = 95.0
 const TIME = 90.0
 const TARGET = 5
 const LATE = 20.0
-const TEAM = [0, 1, 1, 0]
-const TEAM_COL = [Color("ffd84a"), Color("b98aff")]
-const TEAM_NAME = ["TEAM SUN", "TEAM MOON"]
 const CAR_R = 29.0
 ## radius, how hard it flies, rolling loss, name
 const BALLS = {"foot": [46.0, 1.0, 0.55, ""], "beach": [72.0, 1.15, 0.8, "BEACH BALL!"], "bowling": [40.0, 0.72, 0.25, "BOWLING BALL!"], "tennis": [30.0, 1.25, 0.4, "TENNIS BALL!"]}
@@ -21,7 +19,9 @@ var cd: Array[float] = []
 var dash: Array[float] = []
 var goals_by: Array[int] = []
 var think: Array = []         # bots: wobble
-var goals := [0, 0]
+var goals: Array = [0, 0]     # per side: a team, or one player when it is all for all
+var teams := true
+var pitch := WIDE
 var ball := MID
 var bv := Vector2.ZERO
 var kind := "foot"
@@ -41,6 +41,11 @@ var puffs: Array = []
 var world: Node2D
 
 func _ready() -> void:
+	teams = n == 4 and int(opts.get("teams", 1)) == 1
+	if not teams:
+		pitch = SQUARE
+		goals.resize(n)
+		goals.fill(0)
 	world = Node2D.new()
 	add_child(world)
 	var lawn := Node2D.new()
@@ -60,19 +65,37 @@ func _ready() -> void:
 		cars.append(c)
 		cd.append(0.0); dash.append(0.0); goals_by.append(0)
 		think.append({"off": Vector2.ZERO, "t": 0.0})
+	left = float(opts.get("time", TIME))
 	if opts.has("rounds"): left = 60.0   # shorter as part of a mix
 	Sfx.play_music("race")
-	_kickoff("foot")
+	_kickoff(_next_ball(true))
+
+func _next_ball(first := false) -> String:
+	if opts.has("ball"): return opts.ball
+	return "foot" if first or randf() < 0.45 else ["beach", "bowling", "tennis"].pick_random()
 
 func _team(i: int) -> int:
-	return TEAM[i]
+	return Players.team(i) if teams else i
 
 func _own_goal(team: int) -> Vector2:
-	return Vector2(PITCH.position.x if team == 0 else PITCH.end.x, MID.y)
+	return MID + _out(team) * pitch.size * 0.5
+
+## Which way side k's goal lies: left, right, top, bottom.
+func _out(k: int) -> Vector2:
+	return [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN][k]
+
+func _deep(k: int) -> float:
+	return DEEP if k < 2 else 62.0
+
+func _col(k: int) -> Color:
+	return Players.TEAM_COL[k] if teams else Players.COLORS[k]
+
+func _side_name(k: int) -> String:
+	return Players.TEAM_NAME[k] if teams else Players.NAMES[k]
 
 ## The leaders have more goal to defend.
 func _goal_half(team: int) -> float:
-	return GOAL + clampf(goals[team] - goals[1 - team], 0, 3) * 26.0
+	return GOAL + clampf(goals[team] - goals.min(), 0, 3) * (26.0 if teams else 16.0)
 
 func _kickoff(k: String) -> void:
 	kind = k
@@ -87,10 +110,11 @@ func _kickoff(k: String) -> void:
 	for i in n:
 		var q := _team(i)
 		var side := -1.0 if q == 0 else 1.0
-		cars[i].setup(i, MID + Vector2(side * (330 + 170 * row[q]), (-120 if row[q] == 0 else 120) * side), 0.0 if q == 0 else PI)
+		if teams: cars[i].setup(i, MID + Vector2(side * (330 + 170 * row[q]), (-120 if row[q] == 0 else 120) * side), 0.0 if q == 0 else PI)
+		else: cars[i].setup(i, MID + _out(i) * 300.0, (-_out(i)).angle())
 		cars[i].scale = Vector2.ONE * 1.25
 		cars[i].z_index = 3
-		row[q] += 1
+		if teams: row[q] += 1
 		cd[i] = 0.0
 		dash[i] = 0.0
 	if BALLS[k][3] != "": pops.append({"pos": Vector2(960, 330), "s": BALLS[k][3], "t": 0.0, "c": Color("ffe66b"), "size": 90})
@@ -122,8 +146,8 @@ func _physics_process(dt: float) -> void:
 			_cars(dt)
 			_move_ball(dt)
 			if t > 2.0:
-				if golden or goals.max() >= TARGET or (left <= 0.0 and goals[0] != goals[1]): _end()
-				else: _kickoff("foot" if randf() < 0.45 else ["beach", "bowling", "tennis"].pick_random())
+				if not _tied() and (golden or goals.max() >= TARGET or left <= 0.0) or left < -70.0: _end()
+				else: _kickoff(_next_ball())
 
 func _play(dt: float) -> void:
 	var was := left
@@ -131,7 +155,7 @@ func _play(dt: float) -> void:
 	if was > LATE and left <= LATE: pops.append({"pos": Vector2(960, 330), "s": "GOALS COUNT DOUBLE!", "t": 0.0, "c": Color("ff8a5c"), "size": 90})
 	if left < 5.0 and left > 0.0 and int(was) != int(left): Sfx.play("beep", -4, 1.3)
 	if left <= 0.0 and not golden:
-		if goals[0] != goals[1]:
+		if not _tied():
 			_end()
 			return
 		golden = true
@@ -148,11 +172,16 @@ func _play(dt: float) -> void:
 		slow_t = 0.0
 		Sfx.play("pop")
 
+## Nobody is alone in front.
+func _tied() -> bool:
+	return goals.size() > 1 and goals.count(goals.max()) > 1
+
 func _end() -> void:
-	var best := 0 if goals[0] > goals[1] else 1
+	var best := goals.find(goals.max())
 	var order := range(n)
 	order.sort_custom(func(a, b):
-		if _team(a) != _team(b): return _team(a) == best
+		if teams and _team(a) != _team(b): return _team(a) == best
+		if not teams and goals[a] != goals[b]: return goals[a] > goals[b]
 		return goals_by[a] > goals_by[b] if goals_by[a] != goals_by[b] else a < b)
 	finish(order)
 
@@ -191,9 +220,9 @@ func _cars(dt: float) -> void:
 
 ## Nearest point of the pitch with round corners.
 func _inside(p: Vector2, r: float) -> Vector2:
-	var box := PITCH.grow(-r)
+	var box := pitch.grow(-r)
 	var q := p.clamp(box.position, box.end)
-	var core := PITCH.grow(-CORNER)
+	var core := pitch.grow(-CORNER)
 	var k := q.clamp(core.position, core.end)
 	var d := q - k
 	if d.x != 0.0 and d.y != 0.0 and d.length() > CORNER - r: q = k + d.normalized() * (CORNER - r)
@@ -209,12 +238,17 @@ func _bot(i: int, dt: float) -> Dictionary:
 		w.t = randf_range(0.4, 0.9)
 		w.off = Vector2.from_angle(randf() * TAU) * randf_range(0.0, 95.0) * (1.35 - skill)
 	if state == "goal": return Players.point_at(Vector2.from_angle(clock * 5.0 + i), c.heading)   # victory circles
-	var target := _own_goal(1 - q)
 	var mine := _own_goal(q)
 	var there := ball + bv * 0.28
+	var target := _own_goal(1 - q) if teams else _easiest(i, there)
 	var first := true   # is a team mate better placed?
 	for j in n:
 		if j != i and _team(j) == q and cars[j].position.distance_to(there) + (40.0 if j < i else 0.0) < c.position.distance_to(there): first = false
+	if not teams:   # two may fight for the ball, the others wait near their goal unless it comes to them
+		var closer := 0
+		for j in n:
+			if j != i and cars[j].position.distance_to(there) < c.position.distance_to(there): closer += 1
+		first = closer < 2 or there.distance_to(mine) < 330.0
 	var go: Vector2
 	var shoot := false
 	if first:
@@ -231,6 +265,19 @@ func _bot(i: int, dt: float) -> Dictionary:
 	else:
 		go = mine.lerp(there, 0.42) + w.off
 	return Players.point_at((go - c.position) / 60.0, c.heading, shoot and randf() < 3.0 * dt)
+
+## All for all: the goal that lies best for somebody at this place; a leader's goal is a little more attractive.
+func _easiest(i: int, there: Vector2) -> Vector2:
+	var best := MID
+	var top := -INF
+	for k in n:
+		if k == i: continue
+		var g := _own_goal(k)
+		var v: float = (g - there).normalized().dot((there - cars[i].position).normalized()) + 0.12 * goals[k] - there.distance_to(g) / 1500.0
+		if v > top:
+			top = v
+			best = g
+	return best
 
 # ---------------------------------------------------------------- ball
 func _move_ball(dt: float) -> void:
@@ -257,16 +304,19 @@ func _move_ball(dt: float) -> void:
 	bv *= exp(-float(b[2]) * dt)
 	ball += bv * dt
 	roll += bv * dt / r
-	for q in 2:   # in the mouth of a goal?
+	for q in goals.size():   # in the mouth of a goal?
 		var g := _own_goal(q)
-		var s := -1.0 if q == 0 else 1.0
+		var o := _out(q)
 		var half := _goal_half(q)
-		if absf(ball.y - g.y) < half - r * 0.55 and (ball.x - g.x) * s > -r - 2.0:
-			if state == "play" and (ball.x - g.x) * s > r * 0.35: _goal(1 - q)
-			if (ball.x - g.x) * s > DEEP - r:   # the net
-				ball.x = g.x + s * (DEEP - r)
+		var deep := (ball - g).dot(o)
+		var across := (ball - g).dot(o.orthogonal())
+		if absf(across) < half - r * 0.55 and deep > -r - 2.0:
+			if state == "play" and deep > r * 0.35: _goal(1 - q if teams else q)
+			if deep > _deep(q) - r:   # the net
+				deep = _deep(q) - r
 				bv *= 0.2
-			ball.y = clampf(ball.y, g.y - half + minf(r, half * 0.9), g.y + half - minf(r, half * 0.9))
+			across = clampf(across, -half + minf(r, half * 0.9), half - minf(r, half * 0.9))
+			ball = g + o * deep + o.orthogonal() * across
 			return
 	var p := ball
 	ball = _inside(ball, r)
@@ -279,8 +329,12 @@ func _move_ball(dt: float) -> void:
 			if into < -200.0: Sfx.play("bump", -10, 0.8)
 		bv += nn * 25.0
 
+## 2 v 2: `team` has scored. All for all: the ball is in the goal of player `team`.
 func _goal(team: int) -> void:
 	var worth := 2 if left <= LATE and not golden else 1
+	if not teams:
+		_goal_all(team, worth)
+		return
 	goals[team] += worth
 	last_team = team
 	var who := -1
@@ -291,9 +345,31 @@ func _goal(team: int) -> void:
 	var own := touched.size() > 0 and _team(touched[0]) != team
 	if who >= 0: goals_by[who] += worth
 	var s := "GOAL!" if own or who < 0 else "%s SCORES!" % Players.NAMES[who]
-	pops.append({"pos": Vector2(960, 420), "s": s + ("  x2" if worth == 2 else ""), "t": 0.0, "c": TEAM_COL[team], "size": 120})
+	pops.append({"pos": Vector2(960, 420), "s": s + ("  x2" if worth == 2 else ""), "t": 0.0, "c": _col(team), "size": 120})
 	if own: pops.append({"pos": Vector2(960, 540), "s": "%s, WRONG GOAL!" % Players.NAMES[touched[0]], "t": 0.0, "c": Players.COLORS[touched[0]], "size": 56})
-	_puff(ball, 50, TEAM_COL[team], 620)
+	_puff(ball, 50, _col(team), 620)
+	shake = 16.0
+	Sfx.play("win", -3)
+	Sfx.play("boom", -9, 1.4)
+	state = "goal"
+	t = 0.0
+
+## The last one who touched it, apart from the owner, gets the goal; the owner loses a point (not below zero).
+func _goal_all(owner_: int, worth: int) -> void:
+	var who := -1
+	for i in touched:
+		if i != owner_:
+			who = i
+			break
+	goals[owner_] = maxi(0, goals[owner_] - 1)
+	if who >= 0:
+		goals[who] += worth
+		goals_by[who] += worth
+	last_team = who
+	var col: Color = Color.WHITE if who < 0 else Players.COLORS[who]
+	pops.append({"pos": Vector2(960, 420), "s": ("WRONG GOAL!" if who < 0 else "%s SCORES!" % Players.NAMES[who]) + ("  x2" if worth == 2 and who >= 0 else ""), "t": 0.0, "c": col, "size": 120})
+	pops.append({"pos": Vector2(960, 540), "s": "%s LETS IT IN" % Players.NAMES[owner_], "t": 0.0, "c": Players.COLORS[owner_], "size": 56})
+	_puff(ball, 50, col, 620)
 	shake = 16.0
 	Sfx.play("win", -3)
 	Sfx.play("boom", -9, 1.4)
@@ -306,7 +382,7 @@ func _puff(p: Vector2, k: int, col: Color, sp: float) -> void:
 # ---------------------------------------------------------------- drawing
 func _outline(g: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	var core := PITCH.grow(-CORNER)
+	var core := pitch.grow(-CORNER)
 	for q in [[core.end, 0.0], [Vector2(core.position.x, core.end.y), PI * 0.5], [core.position, PI], [Vector2(core.end.x, core.position.y), PI * 1.5]]:
 		for k in 13: out.append(q[0] + Vector2.from_angle(q[1] + k * PI / 24.0) * (CORNER + g))
 	return out
@@ -324,43 +400,49 @@ func _draw_pitch(ci: Node2D) -> void:
 	var full := _outline(0)
 	for k in 10:   # mown stripes, cut to the shape of the pitch
 		if k % 2: continue
-		var x := PITCH.position.x + k * PITCH.size.x / 10.0
-		var w := PITCH.size.x / 10.0
+		var x := pitch.position.x + k * pitch.size.x / 10.0
+		var w := pitch.size.x / 10.0
 		for poly in Geometry2D.intersect_polygons(full, PackedVector2Array([Vector2(x, 0), Vector2(x + w, 0), Vector2(x + w, 1080), Vector2(x, 1080)])): ci.draw_colored_polygon(poly, Color("5cb856"))
 	var white := Color(1, 1, 1, 0.75)
-	ci.draw_line(Vector2(MID.x, PITCH.position.y), Vector2(MID.x, PITCH.end.y), white, 6.0)
+	ci.draw_line(Vector2(MID.x, pitch.position.y), Vector2(MID.x, pitch.end.y), white, 6.0)
 	ci.draw_arc(MID, 130.0, 0, TAU, 64, white, 6.0)
 	ci.draw_circle(MID, 11.0, white)
-	for s in [-1.0, 1.0]:
-		var gx := PITCH.position.x if s < 0.0 else PITCH.end.x
-		ci.draw_polyline(PackedVector2Array([Vector2(gx, MID.y - 240), Vector2(gx - s * 190, MID.y - 240), Vector2(gx - s * 190, MID.y + 240), Vector2(gx, MID.y + 240)]), white, 6.0)
+	for q in goals.size():
+		var g := _own_goal(q)
+		var o := _out(q)
+		var w := o.orthogonal() * (240.0 if teams else 205.0)
+		var in_ := -o * (190.0 if teams else 125.0)
+		ci.draw_polyline(PackedVector2Array([g - w, g - w + in_, g + w + in_, g + w]), white, 6.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
 	for k in 260:
-		var p := Vector2(rng.randf_range(PITCH.position.x + 40, PITCH.end.x - 40), rng.randf_range(PITCH.position.y + 40, PITCH.end.y - 40))
+		var p := Vector2(rng.randf_range(pitch.position.x + 40, pitch.end.x - 40), rng.randf_range(pitch.position.y + 40, pitch.end.y - 40))
 		ci.draw_line(p, p + Vector2(rng.randf_range(-4, 4), -9), Color("3f9140"), 2.5)
 
 func _draw_under(ci: Node2D) -> void:
-	for q in 2:   # goals: floor in the team colour, net, posts
+	for q in goals.size():   # goals: floor in the team colour, net, posts
 		var g := _own_goal(q)
-		var s := -1.0 if q == 0 else 1.0
+		var o := _out(q)
 		var h := _goal_half(q)
-		var box := Rect2(minf(g.x - s * 6.0, g.x + s * DEEP), g.y - h, DEEP + 6.0, h * 2.0)
-		ci.draw_rect(box, TEAM_COL[q].darkened(0.45))
-		for k in range(0, int(h * 2.0) + 1, 24): ci.draw_line(Vector2(box.position.x, box.position.y + k), Vector2(box.end.x, box.position.y + k), Color(1, 1, 1, 0.4), 2.0)
-		for k in range(0, int(DEEP) + 1, 24): ci.draw_line(Vector2(box.position.x + k, box.position.y), Vector2(box.position.x + k, box.end.y), Color(1, 1, 1, 0.4), 2.0)
-		ci.draw_polyline(PackedVector2Array([Vector2(g.x, g.y - h), Vector2(g.x + s * DEEP, g.y - h), Vector2(g.x + s * DEEP, g.y + h), Vector2(g.x, g.y + h)]), TEAM_COL[q], 12.0)
-		for y in [-h, h]: ci.draw_circle(g + Vector2(0, y), 13.0, Color.WHITE)
+		var w := o.orthogonal() * h
+		var back := g + o * _deep(q)
+		var box := Rect2(g - o * 6.0 - w, Vector2.ZERO).expand(back + w).expand(back - w).expand(g - o * 6.0 + w)
+		ci.draw_rect(box, _col(q).darkened(0.45))
+		for k in range(0, int(box.size.y) + 1, 24): ci.draw_line(Vector2(box.position.x, box.position.y + k), Vector2(box.end.x, box.position.y + k), Color(1, 1, 1, 0.4), 2.0)
+		for k in range(0, int(box.size.x) + 1, 24): ci.draw_line(Vector2(box.position.x + k, box.position.y), Vector2(box.position.x + k, box.end.y), Color(1, 1, 1, 0.4), 2.0)
+		ci.draw_polyline(PackedVector2Array([g - w, back - w, back + w, g + w]), _col(q), 12.0)
+		for y in [-1.0, 1.0]: ci.draw_circle(g + w * y, 13.0, Color.WHITE)
 	for k in 22:   # the crowd: board game pawns that jump for their team
-		var fan := k % 2
+		var fan := k % goals.size()
 		var p := Vector2(330 + (k % 11) * 126, 132 if k < 11 else 1060)
+		if not teams and (absf(p.x - 960.0) < 250.0 or p.x < 480.0 or p.x > 1440.0): continue
 		if state == "goal" and fan == last_team: p.y -= 22.0 * absf(sin(clock * 11.0 + k))
 		else: p.y -= 3.0 * absf(sin(clock * 2.0 + k * 1.7))
-		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-15, 14), p + Vector2(15, 14), p + Vector2(6, -14), p + Vector2(-6, -14)]), TEAM_COL[fan].darkened(0.25))
-		ci.draw_circle(p + Vector2(0, -20), 12.0, TEAM_COL[fan])
+		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-15, 14), p + Vector2(15, 14), p + Vector2(6, -14), p + Vector2(-6, -14)]), _col(fan).darkened(0.25))
+		ci.draw_circle(p + Vector2(0, -20), 12.0, _col(fan))
 	for i in n:
-		ci.draw_circle(cars[i].position, 43.0, Color(TEAM_COL[_team(i)], 0.35))
-		ci.draw_arc(cars[i].position, 43.0, 0, TAU, 32, TEAM_COL[_team(i)], 5.0)
+		ci.draw_circle(cars[i].position, 43.0, Color(_col(_team(i)), 0.35))
+		ci.draw_arc(cars[i].position, 43.0, 0, TAU, 32, _col(_team(i)), 5.0)
 		if cd[i] > 0.0: ci.draw_arc(cars[i].position, 51.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd[i] / 1.6), 28, Color(1, 1, 1, 0.8), 4.0)
 
 func _draw_over(ci: Node2D) -> void:
@@ -417,14 +499,23 @@ func _spots(ci: Node2D, r: float, size: float, col: Color) -> void:
 					if Geometry2D.triangulate_polygon(p).size() > 0: ci.draw_colored_polygon(p, col)
 
 func _draw_hud(ci: Node2D) -> void:
-	ci.draw_rect(Rect2(490, 0, 940, 96), Color(0.07, 0.06, 0.13, 0.85))
-	for q in 2:
+	if teams: ci.draw_rect(Rect2(490, 0, 940, 96), Color(0.07, 0.06, 0.13, 0.85))
+	else:
+		ci.draw_rect(Rect2(880, 0, 160, 80), Color(0.07, 0.06, 0.13, 0.85))
+		for k in n:   # one board per corner
+			var o := Vector2(25 if k % 2 == 0 else 1615, 25 if k < 2 else 925)
+			ci.draw_rect(Rect2(o, Vector2(280, 130)), Color(0.07, 0.06, 0.13, 0.85))
+			ci.draw_rect(Rect2(o, Vector2(280, 130)), _col(k), false, 6.0)
+			Minigame.text(ci, o + Vector2(105, 48), _side_name(k), 34, _col(k))
+			Minigame.text(ci, o + Vector2(105, 94), ["left goal", "right goal", "top goal", "bottom goal"][k], 24)
+			Minigame.text(ci, o + Vector2(232, 65), str(goals[k]), 80, _col(k))
+	for q in 2 if teams else 0:
 		var s := -1.0 if q == 0 else 1.0
-		Minigame.text(ci, Vector2(960 + s * 320, 47), TEAM_NAME[q], 38, TEAM_COL[q])
-		Minigame.text(ci, Vector2(960 + s * 135, 47), str(goals[q]), 74, TEAM_COL[q])
+		Minigame.text(ci, Vector2(960 + s * 320, 47), _side_name(q), 38, _col(q))
+		Minigame.text(ci, Vector2(960 + s * 135, 47), str(goals[q]), 74, _col(q))
 	var hot := left < LATE
 	Minigame.text(ci, Vector2(960, 47), "GOLD" if golden else str(maxi(0, ceili(left))), 46 if golden else 60, Color("ffcf3a") if golden else Color("ff8a5c") if hot else Color.WHITE)
 	for p in pops: Minigame.text(ci, p.pos - Vector2(0, p.t * 20.0), p.s, p.size, p.c)
 	if state == "count" and clock < 2.0:
 		Minigame.text(ci, Vector2(960, 330), "CAR FOOTBALL", 120, Color("ffe66b"))
-		Minigame.text(ci, Vector2(960, 800), "Push the ball into the other goal. Button: dash and shoot", 46)
+		Minigame.text(ci, Vector2(960, 800), "Push the ball into the other goal. Button: dash and shoot" if teams else "Guard your own goal, score in any other. Button: dash and shoot", 46)

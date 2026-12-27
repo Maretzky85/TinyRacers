@@ -60,10 +60,7 @@ const SLOW = 1.1                # seconds of slow motion when a round is won
 var slow_t := 0.0
 var photo: ImageTexture = null  # the winning moment
 var photo_t := 0.0
-var teams := false              # players 0 + 3 against 1 + 2
-const TEAM = [0, 1, 1, 0]
-const TEAM_COL = [Color("ffe66b"), Color("c38bff")]
-const TEAM_NAME = ["TEAM SUN", "TEAM MOON"]
+var teams := false              # 2 v 2, see Players.team()
 var drift_t: Array[float] = []  # how long the current slide has lasted
 var honk_t: Array[float] = []   # counts down after a honk
 var big_t: Array[float] = []    # giant
@@ -122,8 +119,8 @@ func _ready() -> void:
 	target = int(str(opts.get("target", 9)))
 	rounds = int(str(opts.get("rounds", 0)))
 	luck = str(opts.get("luck", 1)) != "0" and Opt.on("luck") and not solo
-	teams = n == 4 and Opt.on("teams")
-	if teams and not opts.has("target"): target = 15   # points of two players together
+	teams = n == 4 and int(opts.get("teams", 0)) == 1
+	if teams: target = target * 5 / 3   # points of two players together
 	pts = trk.pts
 	np = pts.size()
 	var art = TrackArt.new()
@@ -340,12 +337,12 @@ func _physics_process(dt: float) -> void:
 	_move_cam(real)
 
 func _mates(a: int, b: int) -> bool:
-	return teams and TEAM[a] == TEAM[b]
+	return teams and Players.team(a) == Players.team(b)
 
 func _team_score(k: int) -> int:
 	var s := 0
 	for i in n:
-		if TEAM[i] == k: s += score[i]
+		if Players.team(i) == k: s += score[i]
 	return s
 
 ## Best first. With teams both winners come before both losers.
@@ -353,9 +350,9 @@ func _ranked() -> Array:
 	var order := range(n)
 	var side := [0, 0]
 	if teams: side = [_team_score(0), _team_score(1)]
-	var best := 0 if side[0] > side[1] or side[0] == side[1] and TEAM[last_winner % 4] == 0 else 1
+	var best := 0 if side[0] > side[1] or side[0] == side[1] and Players.team(last_winner % 4) == 0 else 1
 	order.sort_custom(func(a, b):
-		if teams and TEAM[a] != TEAM[b]: return TEAM[a] == best
+		if teams and Players.team(a) != Players.team(b): return Players.team(a) == best
 		return score[a] > score[b] if score[a] != score[b] else (a == last_winner if (a == last_winner) != (b == last_winner) else a < b))
 	return order
 
@@ -1413,7 +1410,7 @@ func _draw_fx(ci: Node2D) -> void:
 			name_t[i] -= get_process_delta_time()
 			if name_t[i] > 0.0 and Opt.on("names"): text(ci, c.position + Vector2(0, -92), ITEMS[item[i]][0], 28, Color("ffe66b"))
 		if charm[i]: _clover(ci, c.position + Vector2(-30, -30), 1.0)
-		if teams: ci.draw_arc(c.position, 34.0, 0, TAU, 28, Color(TEAM_COL[TEAM[i]], 0.85), 4.0)
+		if teams: ci.draw_arc(c.position, 34.0, 0, TAU, 28, Color(Players.TEAM_COL[Players.team(i)], 0.85), 4.0)
 		if honk_t[i] > 0.0:
 			var u := 1.0 - honk_t[i] / 0.5
 			for q in 3: ci.draw_arc(c.position + Vector2.from_angle(c.heading) * 20.0, 26.0 + 22.0 * q + 30.0 * u, c.heading - 0.5, c.heading + 0.5, 10, Color(1, 1, 1, 0.9 * (1.0 - u)), 6.0)
@@ -1499,8 +1496,8 @@ func _draw_hud(ci: Node2D) -> void:
 	if teams:
 		for k in 2:
 			var tx := 165 if k == 0 else 1755
-			text(ci, Vector2(tx, 34), TEAM_NAME[k], 34, TEAM_COL[k])
-			text(ci, Vector2(tx, 76), "%d%s" % [_team_score(k), " / %d" % target if rounds == 0 else ""], 40, TEAM_COL[k])
+			text(ci, Vector2(tx, 34), Players.TEAM_NAME[k], 34, Players.TEAM_COL[k])
+			text(ci, Vector2(tx, 76), "%d%s" % [_team_score(k), " / %d" % target if rounds == 0 else ""], 40, Players.TEAM_COL[k])
 	if luck and state == "race" and st_t > LUCKY_CAP - 5.0:
 		text(ci, Vector2(960, 330), str(ceili(LUCKY_CAP - st_t)), 170, Color("ffe66b"))
 	if state == "over": _draw_photo(ci)

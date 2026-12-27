@@ -1,5 +1,5 @@
 extends Node
-## Menu (game and track, any device) -> lobby (who plays, cars) -> game -> results -> menu.
+## Menu (game and track, any device) -> setup (rules of this game) -> lobby (who plays, cars) -> game -> results -> menu.
 const GAMES = {
 	"racers": ["TINY RACERS", "Keep up with the pack"],
 	"football": ["CAR FOOTBALL", "Two against two, one big ball"],
@@ -18,6 +18,7 @@ var entries: Array = []     # menu ids
 var sel := 0
 var track_sel := 0
 var trial_sel := 0
+var full_t := 0.0           # "that team is full" is on the screen
 var chooser := ""           # device that picked the game
 var pending := ""           # the game picked in the menu, starts when everybody is ready
 var crowd: Array = []       # everybody else, while one player practises
@@ -77,9 +78,11 @@ func _go(s: String) -> void:
 
 func _physics_process(dt: float) -> void:
 	t += dt
+	full_t -= dt
 	match state:
 		"lobby": _lobby()
 		"menu": _menu()
+		"setup": _setup()
 		"extras": _extras()
 		"build": pass   # games/builder.gd runs itself
 		"play":
@@ -109,6 +112,43 @@ func _physics_process(dt: float) -> void:
 func _set_pause(p: bool) -> void:
 	paused = p
 	get_tree().paused = p
+
+## Rules of the picked game (Opt.SETUP). Games without questions go straight to the lobby.
+var setup_row := 0
+
+func _enter_setup(id: String) -> void:
+	pending = id
+	setup_row = 0
+	if Opt.SETUP.has(id): _go("setup")
+	else: _enter_lobby(id)
+
+func _setup() -> void:
+	if t < 0.2: return
+	var qs: Array = Opt.SETUP[pending]
+	for dev in Players.devices():
+		var s := Players.get_state(dev)
+		if s.ny_just != 0:
+			setup_row = posmod(setup_row + int(s.ny_just), qs.size())
+			Sfx.play("bump", -8)
+		elif s.nx_just != 0:
+			Opt.set_pick(pending, qs[setup_row], int(s.nx_just))
+			Sfx.play("pick", -4)
+		if s.back_just:
+			_go("menu")
+			return
+		if s.action_just:
+			Sfx.play("pick")
+			_enter_lobby(pending)
+			return
+
+func _teamed() -> bool:
+	return int(Opt.answers(pending).get("teams", 0)) == 1
+
+## Everybody's team: humans as they picked, bots where somebody is missing.
+func _team_list() -> Array:
+	var out := joined.map(func(j): return int(j.team))
+	while out.size() < 4: out.append(0 if out.count(0) <= out.count(1) else 1)
+	return out
 
 func _lobby() -> void:
 	if t < 0.2: return
@@ -140,6 +180,11 @@ func _lobby() -> void:
 			else: _leave(me)
 			Sfx.play("splat", -8)
 		elif s.action_just:
+			if not me.ready and _teamed() and joined.filter(func(j): return j.ready and j.team == me.team).size() >= 2:
+				full_t = 2.5   # two are enough for one team
+				me.row = 4
+				Sfx.play("splat", -6)
+				continue
 			me.ready = not me.ready
 			Sfx.play("beep")
 		elif s.ny_just != 0 and not me.ready:
@@ -154,13 +199,16 @@ func _lobby() -> void:
 					var mode := posmod((2 if me.classic else int(me.charm)) + int(s.nx_just), 3)
 					me.classic = mode == 2
 					me.charm = mode == 1
+				4 when _teamed(): me.team = 1 - int(me.team)
 				4: total = clampi(total + int(s.nx_just), maxi(2, joined.size()), 4)
 			Sfx.play("bump", -6)
 	_colors()
 	if joined.size() > 0 and joined.all(func(j): return j.ready):
 		Players.roster = []
+		var side := _team_list()
 		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "model": j.model, "hat": j.hat, "score": 0})
-		while not solo and Players.roster.size() < total: Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size(), "score": 0})
+		while not solo and Players.roster.size() < (4 if _teamed() else total): Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size(), "score": 0})
+		for i in Players.roster.size(): Players.roster[i]["team"] = side[i]
 		Sfx.play("go")
 		_choose(pending)
 
@@ -171,7 +219,7 @@ func _leave(j: Dictionary) -> void:
 	left[j.dev] = j
 
 func _join(dev: String) -> void:
-	var j := {"dev": dev, "classic": false, "charm": false, "model": 0, "hat": 0, "color": joined.size()}
+	var j := {"dev": dev, "classic": false, "charm": false, "model": 0, "hat": 0, "color": joined.size(), "team": 0 if joined.filter(func(q): return q.team == 0).size() < 2 else 1}
 	if left.has(dev): j = left[dev]
 	j.ready = false
 	j.row = 0
@@ -195,7 +243,7 @@ func _enter_lobby(id: String) -> void:
 
 func _leave_lobby() -> void:
 	_everybody()
-	_go("menu")
+	_go("setup" if Opt.SETUP.has(pending) else "menu")
 
 ## Practice is over: the others are back.
 func _everybody() -> void:
@@ -250,7 +298,7 @@ func _menu() -> void:
 				"quit": get_tree().quit()
 				"extras": _go("extras")
 				"music": Sfx.juke_step(1)
-				_: _enter_lobby(entries[sel])
+				_: _enter_setup(entries[sel])
 			return
 
 const Builder = preload("res://games/builder.gd")
@@ -274,10 +322,11 @@ func _track_built(path: String) -> void:
 	TRACKS = ["RANDOM"] + Tracks.names()
 	track_sel = Tracks.count()   # the newest is the last one
 	sel = 0
+	pending = "racers"
 	for r in Players.roster: r.score = 0
 	mix_pos = -1
 	gp = false
-	_launch("racers", {"track": track_sel - 1})
+	_launch("racers", _with({"track": track_sel - 1}))
 
 const EXTRA_COLS = 3
 var extra_sel := 0
@@ -316,7 +365,7 @@ func _choose(id: String) -> void:
 		for k in GPS[gp_sel]: mix.append("racers")
 		mix_pos = 0
 		gp_used = [randi() % Tracks.count()]
-		_launch("racers", {"rounds": 3, "track": gp_used[0]})
+		_launch("racers", _with({"rounds": 3, "track": gp_used[0]}))
 		return
 	if id == "mix":
 		mix = []
@@ -328,9 +377,14 @@ func _choose(id: String) -> void:
 				if mix.size() > 0 and bag[-1] == mix[-1]: bag.reverse()
 			mix.append(bag.pop_back())
 		mix_pos = 0
-		_launch(mix[0], {"rounds": 2})
+		_launch(mix[0], _with({"rounds": 2}))
 	else:
-		_launch(id, {"track": track_sel - 1} if id == "racers" else {})
+		_launch(id, _with({"track": track_sel - 1} if id == "racers" else {}))
+
+## o plus what was answered on the setup screen.
+func _with(o: Dictionary) -> Dictionary:
+	o.merge(Opt.answers("gp" if gp else "mix" if mix_pos >= 0 else pending))
+	return o
 
 func _launch(id: String, o: Dictionary) -> void:
 	game_id = id
@@ -354,7 +408,12 @@ func _on_finished(r: Array) -> void:
 			Players.roster[r[k]].score += gain[r[k]]
 		if mix_pos == mix.size() - 1:
 			ranking = r.duplicate()
-			ranking.sort_custom(func(a, b): return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else r.find(a) < r.find(b))
+			var sum := [0, 0]
+			for i in r.size(): sum[Players.team(i)] += Players.roster[i].score
+			var ahead: int = 0 if sum[0] > sum[1] or sum[0] == sum[1] and Players.team(r[0]) == 0 else 1
+			ranking.sort_custom(func(a, b):
+				if _teamed() and Players.team(a) != Players.team(b): return Players.team(a) == ahead
+				return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else r.find(a) < r.find(b))
 	if gp and mix_pos < mix.size() - 1: _offer()
 	if (mix_pos < 0 or mix_pos == mix.size() - 1) and not Players.is_bot(ranking[0]): Opt.add_win(Players.NAMES[ranking[0]])
 	Players.standin = mix_pos >= 0 and mix_pos < mix.size() - 1
@@ -386,8 +445,8 @@ func _next() -> void:
 		if gp:
 			var k: int = gp_pick[gp_cur if Opt.on("vote") else 0]
 			gp_used.append(k)
-			_launch("racers", {"rounds": 3, "track": k})
-		else: _launch(mix[mix_pos], {"rounds": 2})
+			_launch("racers", _with({"rounds": 3, "track": k}))
+		else: _launch(mix[mix_pos], _with({"rounds": 2}))
 	else: _to_menu()
 
 func _to_menu() -> void:
@@ -424,6 +483,7 @@ func _draw_ui(ci: Node2D) -> void:
 		"lobby": _draw_lobby(ci)
 		"menu": _draw_menu(ci)
 		"extras": _draw_extras(ci)
+		"setup": _draw_setup(ci)
 		"result": _draw_result(ci)
 		"play":
 			if paused:
@@ -454,7 +514,10 @@ func _draw_lobby(ci: Node2D) -> void:
 	var solo := pending == "practice"
 	var ttl := _entry_text(pending)
 	Minigame.text(ci, Vector2(960, 120), ttl[0], 110, Color("ffe66b"))
-	Minigame.text(ci, Vector2(960, 220), ttl[1].replace("< ", "").replace(" >", ""), 46)
+	var sides := _teamed()
+	var who := _team_list()
+	var rules := "" if not Opt.SETUP.has(pending) else "      " + str(Opt.VERSUS[1] if sides else Opt.VERSUS[0])
+	Minigame.text(ci, Vector2(960, 220), ttl[1].replace("< ", "").replace(" >", "") + rules, 42)
 	Minigame.text(ci, Vector2(960, 300), "CHOOSE YOUR CAR" if solo else "WHO IS PLAYING?  CHOOSE YOUR CARS", 38, Color("c9d4ff"))
 	for i in 1 if solo else 4:
 		var r := Rect2(757 if solo else 90 + i * 445, 350, 405, 470)
@@ -473,23 +536,28 @@ func _draw_lobby(ci: Node2D) -> void:
 				ci.draw_rect(Rect2(cup + Vector2(-10, 12), Vector2(20, 5)), Color("c98f12"))
 				Minigame.text(ci, cup + Vector2(38, 0), str(w), 32, Color("ffe66b"))
 			var rows := [Players.NAMES[i], CarModels.LIST[j.model][1] + ("  (%s)" % CarModels.FEEL[CarModels.LIST[j.model][0]][5] if Opt.on("handling") and int(j.row) == 1 else ""), Hats.LIST[j.hat] if Opt.on("hats") else "(hats are off)", "PRO: steer + gas" if j.classic else ("LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
+			if sides: rows[4] = Players.TEAM_NAME[who[i]]
 			for q in 4 if solo else 5:
 				var on: bool = int(j.row) == q and not j.ready
 				var y := 563.0 + q * 43
 				if on: _panel(ci, Rect2(r.position.x + 18, y - 21, r.size.x - 36, 42), Color(1, 1, 1, 0.16), Color.WHITE, 2)
-				Minigame.text(ci, Vector2(c.x, y), "< %s >" % rows[q] if on else rows[q], 29, [col, Color("ffeeb0"), Color("ffc4e0"), Color("7dffa0") if j.charm else Color.WHITE, Color("c9d4ff")][q])
+				Minigame.text(ci, Vector2(c.x, y), "< %s >" % rows[q] if on else rows[q], 29, [col, Color("ffeeb0"), Color("ffc4e0"), Color("7dffa0") if j.charm else Color.WHITE, Players.TEAM_COL[who[i]] if sides else Color("c9d4ff")][q])
 			Minigame.text(ci, Vector2(c.x, 782), "READY!" if j.ready else "press again when ready", 46 if j.ready else 26, Color("7dffa0") if j.ready else Color.WHITE)
-		elif i < total:
+		elif i < total or sides:
 			_panel(ci, r, Color(1, 1, 1, 0.05), col.darkened(0.3), 4)
 			_toy(ci, Vector2(c.x, 500), 3.6, col.darkened(0.45), -0.25)
 			Minigame.text(ci, Vector2(c.x, 640), "BOT", 50, col)
+			if sides: Minigame.text(ci, Vector2(c.x, 695), Players.TEAM_NAME[who[i]], 32, Players.TEAM_COL[who[i]])
 			Minigame.text(ci, Vector2(c.x, 745), "press A / Enter / Space", 28)
 			Minigame.text(ci, Vector2(c.x, 780), "to join", 28)
 		else:
 			_panel(ci, r, Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.15), 3)
 			Minigame.text(ci, c, "EMPTY", 40, Color(1, 1, 1, 0.4))
-	Minigame.text(ci, Vector2(960, 895), "Up/Down: colour, car, hat, driving style%s      Left/Right: change" % ("" if solo else ", bots"), 36)
-	Minigame.text(ci, Vector2(960, 965), "Keyboard: arrows + Enter, or WASD + Space      B / Backspace: %s" % ("other game" if joined.size() < 2 else "leave"), 32, Color("c9d4ff"))
+		if sides: ci.draw_rect(Rect2(r.position + Vector2(24, -16), Vector2(r.size.x - 48, 14)), Players.TEAM_COL[who[i]])
+	if full_t > 0.0 and sides:
+		Minigame.text(ci, Vector2(960, 875), "THAT TEAM IS FULL: PICK THE OTHER ONE", 50, Color("ff9a9a"))
+	else: Minigame.text(ci, Vector2(960, 875), "Up/Down: colour, car, hat, driving style%s      Left/Right: change" % ("" if solo else ", team" if sides else ", bots"), 36)
+	Minigame.text(ci, Vector2(960, 965), "Keyboard: arrows + Enter, or WASD + Space      B / Backspace: %s" % ("back" if joined.size() < 2 else "leave"), 32, Color("c9d4ff"))
 
 ## [title, the line next to it]
 func _entry_text(id: String) -> Array:
@@ -522,6 +590,23 @@ func _entry_text(id: String) -> Array:
 			ttl = GAMES[id][0]
 			sub = GAMES[id][1]
 	return [ttl, sub]
+
+func _draw_setup(ci: Node2D) -> void:
+	_backdrop(ci)
+	var txt := _entry_text(pending)
+	Minigame.text(ci, Vector2(960, 130), txt[0], 110, Color("ffe66b"))
+	Minigame.text(ci, Vector2(960, 230), str(txt[1]).replace("< ", "").replace(" >", ""), 42)
+	var qs: Array = Opt.SETUP[pending]
+	var y := 560.0 - qs.size() * 60.0
+	for k in qs.size():
+		var on := k == setup_row
+		var r := Rect2(260 - (20 if on else 0), y + k * 120, 1400 + (40 if on else 0), 104)
+		_panel(ci, r, Color("ff5fa2") if on else Color(1, 1, 1, 0.07), Color.WHITE if on else Color(1, 1, 1, 0.15), 5 if on else 2)
+		Minigame.text(ci, Vector2(520, r.get_center().y), qs[k][1], 38)
+		var what: String = qs[k][2][Opt.pick(pending, qs[k])]
+		Minigame.text(ci, Vector2(1180, r.get_center().y), "< %s >" % what if on else what, 38, Color("ffeeb0"))
+	Minigame.text(ci, Vector2(960, 900), "A / Enter: on to the cars%s" % (" and teams" if _teamed() else ""), 46, Color("7dffa0"))
+	Minigame.text(ci, Vector2(960, 985), "Up/Down: question      Left/Right: answer      B / Backspace: other game", 32, Color("c9d4ff"))
 
 func _draw_menu(ci: Node2D) -> void:
 	_backdrop(ci)
@@ -583,13 +668,14 @@ func _draw_result(ci: Node2D) -> void:
 	_backdrop(ci)
 	var final := mix_pos < 0 or mix_pos == mix.size() - 1
 	var win: int = ranking[0]
+	var champ: String = Players.TEAM_NAME[Players.team(win)] if _teamed() and game_id != "bombtag" or _teamed() and final else Players.NAMES[win]
 	if final and Opt.on("podium"):
-		Podium.draw(ci, ranking, t, Players.NAMES[win] + (" WINS THE GRAND PRIX!" if gp else " WINS!"))
+		Podium.draw(ci, ranking, t, champ + (" WINS THE GRAND PRIX!" if gp else " WINS!"))
 		if mix_pos >= 0 and t > 2.0:
 			for k in ranking.size(): Minigame.text(ci, Vector2([960, 600, 1320, 1690][k], 1000), "%d points" % Players.roster[ranking[k]].score, 34)
 		if t > 1.0: Minigame.text(ci, Vector2(960, 1050), "A / Enter: menu", 34, Color("ffe66b"))
 		return
-	Minigame.text(ci, Vector2(960, 120), Players.NAMES[win] + (" WINS!" if final else " WINS RACE %d!" % (mix_pos + 1) if gp else " TAKES " + GAMES[game_id][0] + "!"), 120 if final else 80, Players.COLORS[win])
+	Minigame.text(ci, Vector2(960, 120), champ + (" WINS!" if final else " WINS RACE %d!" % (mix_pos + 1) if gp else " TAKES " + GAMES[game_id][0] + "!"), 120 if final else 80, Players.COLORS[win])
 	var order: Array = ranking.duplicate()
 	if mix_pos >= 0 and not final:
 		order.sort_custom(func(a, b): return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else ranking.find(a) < ranking.find(b))

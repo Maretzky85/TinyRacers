@@ -9,6 +9,8 @@ const EMPTY = {"dir": Vector2.ZERO, "action": false, "alt": false, "start": fals
 	"gas": false, "brake": false, "nx": 0, "ny": 0, "nx_just": 0, "ny_just": 0}
 var roster: Array = []   # [{dev:String, classic:bool, score:int}]
 var st: Dictionary = {}
+const TEAM_COL = [Color("ffe66b"), Color("c38bff")]
+const TEAM_NAME = ["TEAM SUN", "TEAM MOON"]
 var standin := false     # during a game: a bot drives for a player whose controller is gone
 var pads := {}           # connected in the last frame
 var fake = null          # tools/padtest.gd: list of pad numbers instead of real ones
@@ -111,6 +113,10 @@ func _read(dev: String) -> Dictionary:
 
 func get_state(dev: String) -> Dictionary:
 	return st.get(dev, EMPTY)
+
+## Team 0 or 1, picked in the lobby. Only means something when the game was set up as 2 v 2.
+func team(i: int) -> int:
+	return int(roster[i].get("team", [0, 1, 1, 0][i % 4]))
 
 func is_bot(i: int) -> bool:
 	return roster[i].dev == "bot"

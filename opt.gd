@@ -11,7 +11,6 @@ const DEFS = [   # id, label, what it does, on by default
 	["horn", "HORN", "Honk when you have no present to use", true],
 	["drift", "DRIFT BOOST", "For good drivers: a long slide gives a little turbo", false],
 	["bees", "BEES", "Out of the round? Fly on and drop honey", true],
-	["teams", "TEAMS 2 v 2", "First and last car against the two in between", false],
 	["records", "WIN COUNTER", "Lobby shows how often each colour has won", true],
 	["speed", "SPEED SIGNS", "Flames and a ring for turbo, wind for catching up", true],
 	["names", "PRESENT NAMES", "Says what you got when you pick up a present", true],
@@ -35,6 +34,20 @@ const DEFS = [   # id, label, what it does, on by default
 var values := {}
 var save := true
 var volume := {"Music": 8, "Effects": 8}   # 0 (silent) to 10; 8 is the normal mix
+## Questions of the setup screen. game: [[id, label, [what you see], [what the game gets in opts], first choice]]
+const VERSUS = ["EVERYBODY FOR THEMSELVES", "2 AGAINST 2"]
+const SETUP = {
+	"racers": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 0],
+		["weather", "WEATHER", ["SURPRISE", "DRY", "RAIN", "SNOW"], [null, "none", "rain", "snow"], 0],
+		["night", "TIME OF DAY", ["SURPRISE", "DAY", "NIGHT"], [null, 0, 1], 0],
+		["target", "HOW LONG", ["NORMAL", "SHORT", "LONG"], [null, 5, 15], 0]],
+	"gp": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 0]],
+	"mix": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 0]],
+	"football": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 1],
+		["ball", "BALL", ["CHANGES AFTER GOALS", "FOOTBALL", "BEACH BALL", "BOWLING BALL", "TENNIS BALL"], [null, "foot", "beach", "bowling", "tennis"], 0],
+		["time", "HOW LONG", ["90 SECONDS", "2 MINUTES", "3 MINUTES", "1 MINUTE"], [90, 120, 180, 60], 0]],
+}
+var setup := {}            # "game.question": number of the answer
 var wins := {}             # colour name: matches won by a human
 
 func _ready() -> void:
@@ -47,6 +60,10 @@ func _ready() -> void:
 	var c := ConfigFile.new()
 	if save and c.load(PATH) == OK:
 		for d in DEFS: values[d[0]] = bool(c.get_value("extras", d[0], d[3]))
+		for g: String in SETUP:
+			for q in SETUP[g]:
+				var key: String = g + "." + q[0]
+				if c.has_section_key("setup", key): setup[key] = clampi(int(c.get_value("setup", key)), 0, q[2].size() - 1)
 		for k in volume: volume[k] = clampi(int(c.get_value("volume", k, 8)), 0, 10)
 	for k: String in volume:
 		if AudioServer.get_bus_index(k) < 0:
@@ -63,6 +80,21 @@ func add_win(who: String) -> void:
 
 func defaults() -> void:
 	for d in DEFS: values[d[0]] = d[3]
+
+func pick(g: String, q: Array) -> int:
+	return setup.get(g + "." + q[0], q[4])
+
+func set_pick(g: String, q: Array, d: int) -> void:
+	setup[g + "." + q[0]] = posmod(pick(g, q) + d, q[2].size())
+	_write()
+
+## The answers for one game, ready to be used as its opts.
+func answers(g: String) -> Dictionary:
+	var o := {}
+	for q in SETUP.get(g, []):
+		var v = q[3][pick(g, q)]
+		if v != null: o[q[0]] = v
+	return o
 
 func on(id: String) -> bool:
 	return values.get(id, false)
@@ -86,4 +118,5 @@ func _write() -> void:
 	var c := ConfigFile.new()
 	for k in values: c.set_value("extras", k, values[k])
 	for k in volume: c.set_value("volume", k, volume[k])
+	for k in setup: c.set_value("setup", k, setup[k])
 	c.save(PATH)
