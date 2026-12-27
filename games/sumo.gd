@@ -1,5 +1,6 @@
 extends Minigame
-## SUMO BUMPERS: toy cars on a chocolate cake that gets eaten ring by ring. Last one on the cake wins the round.
+## SUMO BUMPERS: toy cars on a small round arena that breaks off ring by ring. Last one (or last team) on it wins.
+## Five arenas, see ARENAS: the cake is plain, ice is slippery, the record turns, the tray tilts, the pan spits hot fat.
 const C = Vector2(960, 552)
 const CAR_SCALE = 1.4
 const RAD = 32.0              # collision radius (Car.RADIUS * CAR_SCALE)
@@ -9,10 +10,18 @@ const WARN = 2.0
 const MELT_FROM = 16.0        # from here the rest melts away...
 const MELT_TO = 19.0          # ...to nothing, so a round can never last longer
 const ORBIT = 485.0
-const ROUNDS = 3
 const DASH_CD = 1.5
 const RELOAD = 2.5
 const KB_DECAY = 3.0
+## title, hint, top colour, darker rim, side layers from the bottom, edge
+const ARENAS = {
+	"cake": ["CHOCOLATE CAKE", "", "6d4129", "5b3523", ["7a4a2c", "fbe3c0", "7a4a2c"], "fff4e2"],
+	"ice": ["ICE FLOE", "Slippery!", "d9f1fb", "a9d8ee", ["4c93b8", "7dbbd8", "9fd3ea"], "ffffff"],
+	"vinyl": ["RECORD PLAYER", "It turns!", "1d1c24", "0f0e14", ["0b0a10", "2c2a36", "16151c"], "5a5768"],
+	"tray": ["TILTING TRAY", "Mind the slope!", "c98f52", "a06c38", ["7c4f27", "9b6a39", "8a5a2e"], "f0cf9a"],
+	"pan": ["FRYING PAN", "Keep off the red spots!", "3a3d45", "2a2c33", ["1b1c21", "4b4e58", "24262c"], "8d93a3"]}
+const SPOT_R = 88.0
+const SPOT_WARN = 1.6
 const PERSONA = [             # shuffled over the bots
 	{"margin": 0.80, "dash": 0.75, "think": 0.13, "wobble": 0.10, "hunt": "leader"},
 	{"margin": 0.70, "dash": 0.45, "think": 0.22, "wobble": 0.22, "hunt": "edge"},
@@ -20,6 +29,7 @@ const PERSONA = [             # shuffled over the bots
 	{"margin": 0.62, "dash": 0.55, "think": 0.17, "wobble": 0.16, "hunt": "near"}]
 
 var world: Node2D
+var bg: Node2D
 var cake: Node2D
 var under: Node2D
 var top: Node2D
@@ -30,6 +40,17 @@ var t := 0.0                  # time in state
 var rt := 0.0                 # round time
 var clock := 0.0
 var round_no := 0
+var rounds := 3
+var teams := false
+var team_wins := [0, 0]
+var arena := "cake"
+var bag: Array = []           # arenas still to come
+var turn := 0.0               # vinyl: angle and speed of the record
+var spin := 0.0
+var tilt := Vector2.ZERO      # tray: where it slopes to, length 0..1
+var tilt_a := 0.0
+var spots: Array = []         # pan: {pos, t}
+var spot_t := 0.0
 var radius := R0
 var step_i := 0
 var shake := 0.0
@@ -45,9 +66,11 @@ var last_beep := -1
 var sprinkles: Array = []
 
 func _ready() -> void:
+	teams = n == 4 and int(opts.get("teams", 0)) == 1
+	rounds = 3 if opts.has("rounds") else int(str(opts.get("best", 3)))
 	world = Node2D.new()
 	add_child(world)
-	_layer(world, -10, _draw_bg)
+	bg = _layer(world, -10, _draw_bg)
 	cake = _layer(world, 0, _draw_cake)
 	under = _layer(world, 1, _draw_under)
 	top = _layer(world, 5, _draw_top)
@@ -86,6 +109,18 @@ func _start_round() -> void:
 	last_beep = -1
 	fallen.clear()
 	balls.clear()
+	if bag.is_empty():
+		bag = ARENAS.keys()
+		bag.shuffle()
+		if bag[-1] == arena: bag.reverse()
+	arena = str(opts.get("arena", bag.pop_back()))
+	turn = 0.0
+	spin = 0.0
+	tilt = Vector2.ZERO
+	tilt_a = randf() * TAU
+	spots.clear()
+	spot_t = 2.0
+	bg.queue_redraw()
 	pair_cd.clear()
 	for i in n:
 		var p: Dictionary = ps[i]
@@ -130,14 +165,15 @@ func _step(dt: float, first: bool) -> void:
 		"play":
 			rt += dt
 			_update_arena()
+			_arena_moves(dt)
 			_update_players(dt, first)
 			_check_falls()
-			if n - fallen.size() <= (1 if n > 1 else 0):
+			if n - fallen.size() <= (1 if n > 1 else 0) or teams and _one_team_left():
 				_end_round()
 		"end":
 			_update_players(dt, false)
-			if t > (1.9 if round_no >= ROUNDS else 1.5):
-				if round_no >= ROUNDS: finish(ranking)
+			if t > (1.9 if _is_last() else 1.5):
+				if _is_last(): finish(ranking)
 				else: _start_round()
 
 func _count_len() -> float:
@@ -153,9 +189,13 @@ func _end_round() -> void:
 	rev.reverse()
 	order.append_array(rev)
 	last_order = order
-	for place in order.size():
-		var p: Dictionary = ps[order[place]]
-		p.pts += n - 1 - place
+	if teams:   # both of the winning team stand before the others
+		var w := Players.team(order[0])
+		team_wins[w] += 1
+		last_order = order.filter(func(i): return Players.team(i) == w) + order.filter(func(i): return Players.team(i) != w)
+		for i in n: ps[i].pts = team_wins[Players.team(i)]
+	else:
+		for place in order.size(): ps[order[place]].pts += n - 1 - place
 	ranking = range(n)
 	ranking.sort_custom(func(a, b):
 		if ps[a].pts != ps[b].pts: return ps[a].pts > ps[b].pts
@@ -164,7 +204,59 @@ func _end_round() -> void:
 	for k in 40:
 		_puff(ps[order[0]].car.position, Vector2.from_angle(randf() * TAU) * randf_range(80, 420), randf_range(6, 13), Players.COLORS[order[0]].lightened(randf() * 0.5), 1.0)
 
+func _mates(a: int, b: int) -> bool:
+	return teams and Players.team(a) == Players.team(b)
+
+func _one_team_left() -> bool:
+	var seen := {}
+	for i in n:
+		if not fallen.has(i): seen[Players.team(i)] = true
+	return seen.size() == 1
+
+## 2 v 2 is decided as soon as nobody can catch up.
+func _is_last() -> bool:
+	return round_no >= rounds or teams and absi(team_wins[0] - team_wins[1]) > rounds - round_no
+
 # ---------------------------------------------------------------- arena
+## What makes the arenas different. Everything swells up slowly, nothing starts at once.
+func _arena_moves(dt: float) -> void:
+	var on := range(n).filter(func(i): return ps[i].st == "on")
+	match arena:
+		"vinyl":
+			spin = move_toward(spin, (0.75 if step_i % 2 == 0 else -0.75), 0.6 * dt)
+			turn += spin * dt
+			for i in on:
+				var car: Car = ps[i].car
+				car.position = C + (car.position - C).rotated(spin * dt)
+				car.heading = wrapf(car.heading + spin * dt, -PI, PI)
+		"tray":
+			tilt_a += 0.45 * dt
+			tilt = Vector2.from_angle(tilt_a) * clampf(rt / 4.0, 0.0, 1.0)
+			for i in on: ps[i].car.position += tilt * 95.0 * dt
+		"pan":
+			spot_t -= dt
+			if spot_t <= 0.0 and radius > 150.0:
+				spot_t = 2.6
+				for k in 2 if radius < 300.0 else 3:
+					for tries in 12:   # next to each other, not on top
+						var at := C + Vector2.from_angle(randf() * TAU) * randf_range(0.0, radius - 60.0)
+						if spots.any(func(s): return at.distance_to(s.pos) < SPOT_R * 2.0): continue
+						spots.append({"pos": at, "t": 0.0})
+						break
+			for s in spots:
+				var was: float = s.t
+				s.t += dt
+				if was < SPOT_WARN and s.t >= SPOT_WARN:
+					Sfx.play("splat", -5, 1.5)
+					for k in 22: _puff(s.pos, Vector2.from_angle(randf() * TAU) * randf_range(60, 330), randf_range(6, 14), Color("ffc04a"), 0.5)
+					for i in on:
+						var car: Car = ps[i].car
+						var d := car.position - (s.pos as Vector2)
+						if d.length() < SPOT_R + 12.0:
+							ps[i].kb += (d.normalized() if d.length() > 4.0 else Vector2.RIGHT) * 520.0 / _sturdy(i)
+							ps[i].flash = 0.12
+							shake = maxf(shake, 5.0)
+			spots = spots.filter(func(s): return s.t < SPOT_WARN + 0.35)
 func _next_radius() -> float:
 	if step_i < STEPS.size() and rt > STEPS[step_i][0] - WARN: return STEPS[step_i][1]
 	return radius
@@ -186,7 +278,7 @@ func _update_arena() -> void:
 	elif rt > MELT_FROM:
 		radius = STEPS[-1][1] * clampf(1.0 - (rt - MELT_FROM) / (MELT_TO - MELT_FROM), 0.0, 1.0)
 		if randf() < 0.3:
-			_puff(C + Vector2.from_angle(randf() * TAU) * radius, Vector2(0, 60), randf_range(6, 12), Color("6b4028"), 0.5)
+			_puff(C + Vector2.from_angle(randf() * TAU) * radius, Vector2(0, 60), randf_range(6, 12), Color(ARENAS[arena][2]).darkened(0.1), 0.5)
 
 func _break_ring(a: float, b: float) -> void:
 	shake = 14.0
@@ -201,7 +293,7 @@ func _break_ring(a: float, b: float) -> void:
 		for k in 5: poly.append(Vector2.from_angle(lerpf(a1, a0, k / 4.0)) * b - mid)
 		chunks.append({"poly": poly, "pos": C + mid, "vel": mid.normalized() * randf_range(30, 110), "rot": 0.0, "rv": randf_range(-1.6, 1.6), "t": -randf() * 0.15})
 	for i in 40:
-		_puff(C + Vector2.from_angle(randf() * TAU) * randf_range(b, a), Vector2.from_angle(randf() * TAU) * 70, randf_range(5, 14), Color("8a5a3c"), 0.7)
+		_puff(C + Vector2.from_angle(randf() * TAU) * randf_range(b, a), Vector2.from_angle(randf() * TAU) * 70, randf_range(5, 14), Color(ARENAS[arena][2]).lightened(0.2), 0.7)
 
 # ---------------------------------------------------------------- players
 func _update_players(dt: float, first: bool) -> void:
@@ -245,7 +337,7 @@ func _drive_car(i: int, p: Dictionary, car: Car, dt: float, first: bool) -> void
 		Sfx.play("boost", -5, randf_range(0.95, 1.1))
 	if p.dash > 0.0 and randf() < 0.7:
 		_puff(car.position - Vector2.from_angle(car.heading) * 34, -car.vel * 0.15 + Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf_range(8, 15), Players.COLORS[i].lightened(0.55), 0.35)
-	car.drive(dt, inp.turn, inp.throttle)
+	car.drive(dt, inp.turn, inp.throttle, 1.0, 0.28 if arena == "ice" else 1.0)
 	var kb: Vector2 = p.kb
 	car.position += kb * dt
 	p.kb = kb * exp(-KB_DECAY * dt)
@@ -255,7 +347,7 @@ func _drive_car(i: int, p: Dictionary, car: Car, dt: float, first: bool) -> void
 func _power(i: int) -> float:
 	var best := 0
 	for q in ps: best = maxi(best, q.pts)
-	return 1.0 + minf(0.30, 0.06 * (best - ps[i].pts))
+	return 1.0 + minf(0.30, (0.12 if teams else 0.06) * (best - ps[i].pts))
 
 ## Lucky Charm (lobby): harder to push around.
 func _sturdy(i: int) -> float:
@@ -285,6 +377,9 @@ func _bump(a: int, b: int, dt: float) -> void:
 	var on_a := (110.0 + push_b * 0.95) * (1.45 if B.dash > 0.0 else 1.0) * _power(b) / _sturdy(a)
 	if A.dash > 0.0 and B.dash <= 0.0: on_a *= 0.45     # a dash that lands does not throw you back
 	if B.dash > 0.0 and A.dash <= 0.0: on_b *= 0.45
+	if _mates(a, b):   # friends only nudge each other
+		on_a *= 0.35
+		on_b *= 0.35
 	A.kb = (A.kb as Vector2) * 0.3 - nn * on_a
 	B.kb = (B.kb as Vector2) * 0.3 + nn * on_b
 	ca.vel -= nn * ca.vel.dot(nn) * 0.75
@@ -310,7 +405,7 @@ func _check_falls() -> void:
 		if ps[i].st == "on" and ps[i].car.position.distance_to(C) > radius + 8.0: out.append(i)
 	out.sort_custom(func(a, b): return ps[a].car.position.distance_to(C) > ps[b].car.position.distance_to(C))
 	for i in out:
-		if n > 1 and fallen.size() >= n - 1: return
+		if n > 1 and fallen.size() >= n - 1 or teams and _one_team_left(): return
 		var p: Dictionary = ps[i]
 		p.st = "fall"
 		p.fall = 0.0
@@ -319,7 +414,7 @@ func _check_falls() -> void:
 		Sfx.play("splat", -2)
 		shake = maxf(shake, 7.0)
 		pops.append({"pos": p.car.position + (C - p.car.position).normalized() * 60, "s": "OUT!", "t": 0.0, "c": Players.COLORS[i]})
-		for k in 14: _puff(p.car.position, Vector2.from_angle(randf() * TAU) * randf_range(60, 200), randf_range(7, 14), Color("8a5a3c"), 0.6)
+		for k in 14: _puff(p.car.position, Vector2.from_angle(randf() * TAU) * randf_range(60, 200), randf_range(7, 14), Color(ARENAS[arena][2]).lightened(0.2), 0.6)
 
 # ---------------------------------------------------------------- ghosts and snowballs
 func _ghost_pos(p: Dictionary) -> Vector2:
@@ -332,7 +427,7 @@ func _aim(p: Dictionary) -> Vector2:
 	var best := base
 	var bd := 0.42
 	for q in ps:
-		if q.st != "on": continue
+		if q.st != "on" or teams and Players.team(q.car.idx) == Players.team(p.car.idx): continue
 		var lead: Vector2 = q.car.position + (q.car.vel + q.kb) * from.distance_to(q.car.position) / 800.0
 		var ang := (lead - from).angle()
 		var d := absf(angle_difference(base, ang))
@@ -373,7 +468,7 @@ func _update_balls(dt: float) -> void:
 		if randf() < 0.4: _puff(b.pos, Vector2.ZERO, 8, Color(1, 1, 1, 0.7), 0.3)
 		for i in n:
 			var p: Dictionary = ps[i]
-			if p.st != "on" or p.car.position.distance_to(b.pos) > RAD + 20.0: continue
+			if p.st != "on" or _mates(i, b.by) or p.car.position.distance_to(b.pos) > RAD + 20.0: continue
 			var dir: Vector2 = b.vel.normalized()
 			p.kb += dir * 330.0
 			p.flash = 0.12
@@ -393,7 +488,7 @@ func _bot(i: int, p: Dictionary, car: Car, dt: float) -> Dictionary:
 		p.want = false
 		var safe := _next_radius()
 		var off := car.position - C
-		var drift: Vector2 = off + (car.vel + p.kb) * 0.28      # where I will be in a moment
+		var drift: Vector2 = off + (car.vel * (1.5 if arena == "ice" else 1.0) + p.kb + tilt * 95.0) * 0.28      # where I will be in a moment
 		var fwd := Vector2.from_angle(car.heading)
 		if maxf(off.length(), drift.length()) > maxf(safe * per.margin, 20.0):
 			p.goal = (-off).normalized()
@@ -414,6 +509,11 @@ func _bot(i: int, p: Dictionary, car: Car, dt: float) -> Dictionary:
 				var land := (car.position + fwd * 210.0 - C).length()
 				if aligned and to.length() < 230.0 and p.cd <= 0.0 and (land < safe or to.length() < 120.0) and randf() < per.dash:
 					p.want = true
+	for s in spots:   # out of the hot fat
+		var d: Vector2 = car.position - s.pos
+		if s.t < SPOT_WARN and s.t > 0.35 and d.length() < SPOT_R + 34.0:
+			p.goal = (d.normalized() - (car.position - C) / 700.0).normalized()
+			p.want = false
 	var r := Players.point_at(p.goal, car.heading, p.want)
 	p.want = false
 	return r
@@ -422,7 +522,7 @@ func _bot_target(i: int, per: Dictionary) -> int:
 	var best := -1
 	var bs := INF
 	for j in n:
-		if j == i or ps[j].st != "on": continue
+		if j == i or _mates(i, j) or ps[j].st != "on": continue
 		var q: Car = ps[j].car
 		var s: float = q.position.distance_to(ps[i].car.position)
 		if per.hunt == "edge": s -= q.position.distance_to(C) * 1.2
@@ -453,6 +553,61 @@ func _update_fx(dt: float) -> void:
 
 # ---------------------------------------------------------------- drawing
 func _draw_bg(ci: Node2D) -> void:
+	match arena:
+		"ice":
+			ci.draw_rect(Rect2(-60, -60, 2040, 1200), Color("1f6f9c"))
+			for k in 90:
+				var p := Vector2(fmod(k * 397.0, 1960.0), fmod(k * 233.0, 1100.0))
+				ci.draw_arc(p, 26.0, PI * 1.15, PI * 1.85, 8, Color(1, 1, 1, 0.13), 4.0)
+			for k in 9:   # small floes, two with a penguin
+				var p: Vector2 = [Vector2(140, 330), Vector2(330, 760), Vector2(120, 860), Vector2(420, 180), Vector2(1530, 160), Vector2(1790, 330), Vector2(1600, 800), Vector2(1810, 860), Vector2(1420, 1010)][k]
+				var fl := PackedVector2Array()
+				for q in 9: fl.append(p + Vector2.from_angle(q * TAU / 9.0) * (62.0 + 16.0 * sin(q * 2.7 + k)) * Vector2(1.3, 0.8))
+				var low := fl.duplicate()
+				for q in low.size(): low[q] += Vector2(0, 12)
+				ci.draw_colored_polygon(low, Color("4c93b8"))
+				ci.draw_colored_polygon(fl, Color("dff3fb"))
+				if k == 1 or k == 5:
+					ci.draw_circle(p + Vector2(0, -26), 22.0, Color("20242e"))
+					ci.draw_circle(p + Vector2(0, -8), 26.0, Color("20242e"))
+					ci.draw_circle(p + Vector2(0, -4), 18.0, Color.WHITE)
+					for e in [-8.0, 8.0]:
+						ci.draw_circle(p + Vector2(e, -32), 5.5, Color.WHITE)
+						ci.draw_circle(p + Vector2(e, -32), 2.5, Color.BLACK)
+					ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-6, -24), p + Vector2(6, -24), p + Vector2(0, -14)]), Color("ffa52e"))
+			return
+		"vinyl":
+			ci.draw_rect(Rect2(-60, -60, 2040, 1200), Color("7a4c2e"))
+			for k in 14: ci.draw_line(Vector2(-60, k * 88), Vector2(1980, k * 88 + 14), Color("6a4026"), 5.0)
+			ci.draw_rect(Rect2(330, 20, 1260, 1050), Color(0, 0, 0, 0.25))
+			ci.draw_rect(Rect2(320, 8, 1260, 1050), Color("c9ccd4"))
+			ci.draw_rect(Rect2(332, 20, 1236, 1026), Color("dfe2e8"))
+			ci.draw_circle(C, 498, Color("8f939e"))
+			ci.draw_circle(C, 488, Color("3a3b43"))
+			for k in 60: ci.draw_circle(C + Vector2.from_angle(k * TAU / 60.0) * 470.0, 6.0, Color("b9bdc8"))
+			for k in 2:
+				ci.draw_circle(Vector2(385 + k * 1130, 985), 34.0, Color("4a4c56"))
+				ci.draw_circle(Vector2(385 + k * 1130, 985), 24.0, Color("ff7a5e") if k else Color("8d93a3"))
+			return
+		"tray":
+			ci.draw_rect(Rect2(-60, -60, 2040, 1200), Color("e9dcc3"))
+			for k in 12:
+				for q in 7: ci.draw_circle(Vector2(k * 180.0 + (q % 2) * 90.0 - 20.0, q * 180.0), 26.0, Color("d9785f") if (k + q) % 2 else Color("7fa88b"))
+			ci.draw_circle(C + Vector2(0, 40), 470, Color(0, 0, 0, 0.16))
+			return
+		"pan":
+			ci.draw_rect(Rect2(-60, -60, 2040, 1200), Color("e6e9ee"))
+			for k in 11: ci.draw_line(Vector2(k * 192, -60), Vector2(k * 192, 1140), Color("cdd2da"), 6.0)
+			for k in 7: ci.draw_line(Vector2(-60, k * 192), Vector2(1980, k * 192), Color("cdd2da"), 6.0)
+			ci.draw_rect(Rect2(1380, 512, 620, 80), Color(0, 0, 0, 0.18))
+			ci.draw_rect(Rect2(1380, 496, 620, 80), Color("24262c"))
+			ci.draw_rect(Rect2(1380, 506, 620, 16), Color("4b4e58"))
+			ci.draw_circle(C + Vector2(6, 20), 512, Color(0, 0, 0, 0.2))
+			ci.draw_circle(C, 505, Color("2a2c33"))
+			ci.draw_circle(C, 486, Color("ff7a2e"))
+			ci.draw_circle(C, 462, Color("ffb347"))
+			for k in 40: ci.draw_circle(C + Vector2.from_angle(k * TAU / 40.0) * 474.0, 9.0, Color("ffe08a"))
+			return
 	# gingham tablecloth
 	ci.draw_rect(Rect2(-60, -60, 2040, 1200), Color("2c6e73"))
 	for x in range(-60, 1980, 120): ci.draw_rect(Rect2(x, -60, 60, 1200), Color(1, 1, 1, 0.09))
@@ -478,23 +633,24 @@ func _draw_cake(ci: Node2D) -> void:
 	for c in chunks:
 		var k := clampf(c.t / 0.9, 0.0, 1.0)
 		ci.draw_set_transform(c.pos + Vector2(0, 40 * k * k), c.rot, Vector2.ONE * (1.0 - 0.75 * k))
-		ci.draw_colored_polygon(c.poly, Color("6d4129").darkened(0.35 * k) * Color(1, 1, 1, 1.0 - k * k))
+		ci.draw_colored_polygon(c.poly, Color(ARENAS[arena][2]).darkened(0.35 * k) * Color(1, 1, 1, 1.0 - k * k))
 	ci.draw_set_transform(Vector2.ZERO)
 	if radius < 4.0: return
 	# side of the cake: sponge with a cream layer
+	var look: Array = ARENAS[arena]
+	var low := Vector2(0, 32) - tilt * 26.0   # the tray shows its side where it goes up
 	ci.draw_circle(C + Vector2(6, 44), radius + 6, Color(0.1, 0.1, 0.2, 0.25))
-	ci.draw_circle(C + Vector2(0, 32), radius, Color("7a4a2c"))
-	ci.draw_circle(C + Vector2(0, 22), radius, Color("fbe3c0"))
-	ci.draw_circle(C + Vector2(0, 14), radius, Color("7a4a2c"))
-	ci.draw_circle(C, radius, Color("5b3523"))
-	ci.draw_circle(C, radius * 0.985, Color("6d4129"))
-	for s in sprinkles:
+	for k in 3: ci.draw_circle(C + low * [1.0, 0.69, 0.44][k], radius, Color(look[4][k]))
+	ci.draw_circle(C, radius, Color(look[3]))
+	ci.draw_circle(C, radius * 0.985, Color(look[2]))
+	_draw_floor(ci)
+	for s in sprinkles if arena == "cake" else []:
 		if s[0].length() < radius - 26.0:
 			var d := Vector2.from_angle(s[1]) * 6.0
 			ci.draw_line(C + s[0] - d, C + s[0] + d, Color(s[2], 0.55), 4.5)
 	# where the next bites will go
 	for st in STEPS:
-		if st[1] < radius - 2.0: ci.draw_arc(C, st[1], 0, TAU, 96, Color(1, 0.93, 0.8, 0.22), 4)
+		if st[1] < radius - 2.0: ci.draw_arc(C, st[1], 0, TAU, 96, Color(0.2, 0.45, 0.6, 0.35) if arena == "ice" else Color(1, 0.93, 0.8, 0.22), 4)
 	var warn := false
 	if state == "play" and step_i < STEPS.size():
 		var left: float = STEPS[step_i][0] - rt
@@ -513,11 +669,49 @@ func _draw_cake(ci: Node2D) -> void:
 	for i in dn:
 		var a := TAU * i / dn
 		var q := C + Vector2.from_angle(a) * (radius - 6.0)
-		var cc := Color("fff4e2")
+		var cc := Color(look[5])
 		if (warn or melt) and int(clock * 8.0) % 2 == 0: cc = Color("ff6a55")
 		ci.draw_circle(q + Vector2(0, 4), 16, Color(0.25, 0.12, 0.06, 0.5))
 		ci.draw_circle(q, 15, cc)
 		ci.draw_circle(q + Vector2(-3, -4), 6, Color(1, 1, 1, 0.8))
+
+func _draw_floor(ci: Node2D) -> void:
+	match arena:
+		"ice":
+			for k in 26:   # skate marks and glints
+				var p := Vector2.from_angle(k * 2.4) * sqrt(k / 26.0) * 400.0
+				if p.length() < radius - 60.0: ci.draw_line(C + p - Vector2(34, 12).rotated(k), C + p + Vector2(34, 12).rotated(k), Color(1, 1, 1, 0.75) if k % 2 else Color("b4dcee"), 5.0)
+		"vinyl":
+			for r in range(150, int(radius), 22): ci.draw_arc(C, r, 0, TAU, 90, Color(1, 1, 1, 0.055), 3.0)
+			for k in 2:   # light on the grooves turns with it, so everybody sees the direction
+				var wedge := _ring_poly(maxf(radius - 14.0, 125.0), 122.0, turn + k * PI, turn + k * PI + 0.42)
+				if radius > 145.0: ci.draw_colored_polygon(wedge, Color(1, 1, 1, 0.12))
+			var lab := minf(118.0, radius * 0.95)
+			ci.draw_circle(C, lab, Color("e2553f"))
+			ci.draw_arc(C, lab * 0.82, 0, TAU, 60, Color("ffd9a0"), 5.0)
+			for k in 3: ci.draw_line(C + Vector2.from_angle(turn + k * TAU / 3.0) * lab * 0.3, C + Vector2.from_angle(turn + k * TAU / 3.0) * lab * 0.68, Color("ffd9a0"), 9.0)
+			ci.draw_circle(C, 11.0, Color("dfe2e8"))
+		"tray":
+			for k in 9:   # planks
+				var x := -400.0 + k * 100.0
+				if absf(x) < radius - 12.0:
+					var h := sqrt(radius * radius - x * x) - 8.0
+					ci.draw_line(C + Vector2(x, -h), C + Vector2(x, h), Color("a9743d"), 5.0)
+			if tilt.length() > 0.2 and radius > 60.0:   # arrows run downhill
+				var d := tilt.normalized()
+				for k in 3:
+					var q := C + d * (fposmod(clock * 90.0 + k * 90.0, 270.0) - 135.0) * minf(1.0, radius / 260.0)
+					var f := 0.55 * tilt.length()
+					ci.draw_polyline(PackedVector2Array([q - d * 24 + d.orthogonal() * 34, q + d * 8, q - d * 24 - d.orthogonal() * 34]), Color(1, 1, 1, f), 12.0)
+		"pan":
+			for r in range(60, int(radius), 60): ci.draw_arc(C, r, 0, TAU, 80, Color(1, 1, 1, 0.05), 5.0)
+			for s in spots:
+				var k: float = clampf(s.t / SPOT_WARN, 0.0, 1.0)
+				if s.t < SPOT_WARN:
+					ci.draw_circle(s.pos, SPOT_R, Color(1, 0.25, 0.1, 0.18 + 0.4 * k * (0.6 + 0.4 * sin(s.t * (8.0 + 14.0 * k)))))
+					ci.draw_arc(s.pos, SPOT_R, 0, TAU, 48, Color("ff8a4a"), 5.0)
+					ci.draw_arc(s.pos, SPOT_R - 12.0, -PI * 0.5, -PI * 0.5 + TAU * k, 48, Color("ffe08a"), 7.0)
+				else: ci.draw_circle(s.pos, SPOT_R + 14.0, Color(1, 0.85, 0.4, 0.8 - 2.2 * (s.t - SPOT_WARN)))
 
 func _draw_under(ci: Node2D) -> void:
 	for i in n:
@@ -526,6 +720,7 @@ func _draw_under(ci: Node2D) -> void:
 		var pos: Vector2 = p.car.position
 		var col: Color = Players.COLORS[i]
 		ci.draw_circle(pos, 47, Color(col, 0.20))
+		if teams: ci.draw_arc(pos, 57, 0, TAU, 40, Players.TEAM_COL[Players.team(i)], 7)
 		ci.draw_arc(pos, 47, 0, TAU, 40, Color(0, 0, 0, 0.35), 8)
 		if p.cd > 0.0: ci.draw_arc(pos, 47, -PI / 2, -PI / 2 + TAU * (1.0 - p.cd / DASH_CD), 40, Color(1, 1, 1, 0.75), 6)
 		else: ci.draw_arc(pos, 47, 0, TAU, 40, col.lightened(0.35), 7)
@@ -604,8 +799,9 @@ func _draw_hud(ci: Node2D) -> void:
 		_panel(ci, Rect2(o, Vector2(330, 130)), Color(0.08, 0.07, 0.12, 0.88), Players.COLORS[i].darkened(0.45 if out else 0.0))
 		text(ci, o + Vector2(115, 64), Players.NAMES[i], 44, Players.COLORS[i].lightened(0.1))
 		text(ci, o + Vector2(265, 62), str(p.pts), 84)
+		if teams: text(ci, o + Vector2(115, 106), Players.TEAM_NAME[Players.team(i)], 26, Players.TEAM_COL[Players.team(i)])
 	text(ci, Vector2(210, 480), "ROUND", 50, Color("ffe9c4"))
-	text(ci, Vector2(210, 565), "%d / %d" % [round_no, ROUNDS], 88)
+	text(ci, Vector2(210, 565), "%d / %d" % [round_no, rounds], 88)
 	var left := MELT_TO - rt
 	text(ci, Vector2(1710, 480), "TIME", 50, Color("ffe9c4"))
 	text(ci, Vector2(1710, 565), str(ceili(maxf(left, 0.0))), 100, Color("ff7a5e") if left < 5.0 else Color.WHITE)
@@ -613,7 +809,8 @@ func _draw_hud(ci: Node2D) -> void:
 		if round_no == 1:
 			_panel(ci, Rect2(400, 18, 1120, 190), Color(0.08, 0.07, 0.12, 0.92), Color("fff4e2"))
 			text(ci, Vector2(960, 75), "SUMO BUMPERS", 74, Color("ffd23c"))
-			text(ci, Vector2(960, 161), "Push the others off the cake!  Button = DASH", 44)
+			text(ci, Vector2(960, 161), "Push the %s off!  Button = DASH" % ("other team" if teams else "others"), 44)
+		text(ci, Vector2(960, 1040), ARENAS[arena][0] + ("" if ARENAS[arena][1] == "" else ":  " + ARENAS[arena][1]), 52, Color("ffe45e"))
 		var u := t / (_count_len() / 3.0)
 		text(ci, Vector2(960, 552), str(3 - mini(2, int(u))), int(230 - 70 * fposmod(u, 1.0)), Color("fff4e2"))
 	elif state == "play":
@@ -621,11 +818,11 @@ func _draw_hud(ci: Node2D) -> void:
 		if step_i < STEPS.size() and STEPS[step_i][0] - rt < WARN and step_i == 0 and round_no == 1:
 			text(ci, Vector2(960, 70), "EDGE BREAKS!", 90, Color("ff7a5e"))
 	elif state == "end":
-		var w: int = ranking[0] if round_no >= ROUNDS else last_order[0]
+		var w: int = ranking[0] if _is_last() else last_order[0]
 		var pop := minf(1.0, t * 5.0)
 		_panel(ci, Rect2(960 - 560 * pop, 14, 1120 * pop, 196), Color(0.08, 0.07, 0.12, 0.93), Players.COLORS[w])
 		if pop >= 1.0:
-			var final := round_no >= ROUNDS
-			var tie: bool = final and n > 1 and ps[ranking[0]].pts == ps[ranking[1]].pts
-			text(ci, Vector2(960, 88 if tie else 112), "%s WINS%s" % [Players.NAMES[w], "!" if final else " ROUND %d" % round_no], 100 if final else 84, Players.COLORS[w].lightened(0.1))
+			var final := _is_last()
+			var tie: bool = final and n > 1 and not teams and ps[ranking[0]].pts == ps[ranking[1]].pts
+			text(ci, Vector2(960, 88 if tie else 112), "%s WINS%s" % [Players.TEAM_NAME[Players.team(w)] if teams else Players.NAMES[w], "!" if final else " ROUND %d" % round_no], 100 if final else 84, Players.TEAM_COL[Players.team(w)] if teams else Players.COLORS[w].lightened(0.1))
 			if tie: text(ci, Vector2(960, 172), "Tie on points: best last round decides", 40)
