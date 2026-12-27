@@ -4,6 +4,7 @@ const GAMES = {
 	"racers": ["TINY RACERS", "Keep up with the pack"],
 	"football": ["CAR FOOTBALL", "Two against two, one big ball"],
 	"sumo": ["SUMO BUMPERS", "Knock everyone off the arena"],
+	"balloons": ["BALLOON BATTLE", "Pop theirs, guard yours"],
 	"bombtag": ["BOMB TAG", "Don't be holding it"]}
 const Tracks = preload("res://games/tracks.gd")
 var TRACKS: Array = ["RANDOM"] + Tracks.names()
@@ -49,7 +50,7 @@ func _ready() -> void:
 	add_child(layer)
 	ui = Painter.make(layer, _draw_ui)
 	entries = ["racers", "gp", "practice", "build", "mix"]
-	for g in ["football", "sumo", "bombtag"]:
+	for g in ["football", "sumo", "balloons", "bombtag"]:
 		if ResourceLoader.exists("res://games/%s.gd" % g): entries.append(g)
 	entries.append("music")
 	entries.append("extras")

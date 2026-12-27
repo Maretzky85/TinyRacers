@@ -46,6 +46,8 @@ const SETUP = {
 	"sumo": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 0],
 		["arena", "ARENA", ["A NEW ONE EVERY ROUND", "CHOCOLATE CAKE", "ICE FLOE", "RECORD PLAYER", "TILTING TRAY", "FRYING PAN"], [null, "cake", "ice", "vinyl", "tray", "pan"], 0],
 		["best", "HOW LONG", ["3 ROUNDS", "5 ROUNDS", "7 ROUNDS"], [3, 5, 7], 0]],
+	"balloons": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 0],
+		["time", "HOW LONG", ["75 SECONDS", "2 MINUTES", "3 MINUTES"], [75, 120, 180], 0]],
 	"football": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 1],
 		["ball", "BALL", ["CHANGES AFTER GOALS", "FOOTBALL", "BEACH BALL", "BOWLING BALL", "TENNIS BALL"], [null, "foot", "beach", "bowling", "tennis"], 0],
 		["presents", "PRESENTS", ["ON", "OFF"], [1, 0], 0],
