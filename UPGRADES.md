@@ -7,6 +7,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 
 ## Done
+- Football presents: magnet, big boot, giant, closed goal, frozen ball, tornado (setup screen: PRESENTS)
 - Rematch from the result screen: again, change the rules first, or menu
 - Sumo: 2 v 2, and four more arenas (ice floe, record player, tilting tray, frying pan)
 - Setup screen per game (Opt.SETUP): who plays whom, weather, night, ball, length; 2 v 2 teams are picked in the lobby

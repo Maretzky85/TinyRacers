@@ -14,6 +14,17 @@ const CAR_R = 29.0
 ## radius, how hard it flies, rolling loss, name
 const BALLS = {"foot": [46.0, 1.0, 0.55, ""], "beach": [72.0, 1.15, 0.8, "BEACH BALL!"], "bowling": [40.0, 0.72, 0.25, "BOWLING BALL!"], "tennis": [30.0, 1.25, 0.4, "TENNIS BALL!"]}
 
+## Presents lie on the pitch and work at once when you drive over them. id: name, seconds, colour
+const GIFTS = {"magnet": ["MAGNET!", 5.0, "ff5a5a"], "boot": ["BIG BOOT!", 7.0, "ffb03a"], "giant": ["GIANT!", 7.0, "8be05a"],
+	"wall": ["GOAL CLOSED!", 7.0, "7fd6ff"], "freeze": ["BALL FROZEN!", 2.0, "c9f1ff"], "tornado": ["TORNADO!", 5.5, "c7c9d6"]}
+var gifts := true
+var boxes: Array = []         # {pos, kind, t}
+var box_t := 4.0
+var power: Array = []         # per car: {kind: seconds left}
+var size: Array[float] = []   # per car, eased
+var wall: Array[float] = []   # per side: seconds the goal stays closed
+var ice := 0.0                # ball stands still
+var storm := {}               # {pos, t, by}
 var cars: Array[Car] = []
 var cd: Array[float] = []
 var dash: Array[float] = []
@@ -46,6 +57,8 @@ func _ready() -> void:
 		pitch = SQUARE
 		goals.resize(n)
 		goals.fill(0)
+	gifts = str(opts.get("presents", 1)) != "0"
+	wall.resize(goals.size())
 	world = Node2D.new()
 	add_child(world)
 	var lawn := Node2D.new()
@@ -63,6 +76,8 @@ func _ready() -> void:
 		c.turn_rate = 4.8
 		world.add_child(c)
 		cars.append(c)
+		power.append({})
+		size.append(1.0)
 		cd.append(0.0); dash.append(0.0); goals_by.append(0)
 		think.append({"off": Vector2.ZERO, "t": 0.0})
 	left = float(opts.get("time", TIME))
@@ -106,6 +121,11 @@ func _kickoff(k: String) -> void:
 	bv = Vector2.ZERO
 	slow_t = 0.0
 	touched.clear()
+	boxes.clear()
+	wall.fill(0.0)
+	ice = 0.0
+	storm = {}
+	box_t = 3.0
 	var row := [0, 0]
 	for i in n:
 		var q := _team(i)
@@ -117,6 +137,8 @@ func _kickoff(k: String) -> void:
 		if teams: row[q] += 1
 		cd[i] = 0.0
 		dash[i] = 0.0
+		power[i] = {}
+		size[i] = 1.0
 	if BALLS[k][3] != "": pops.append({"pos": Vector2(960, 330), "s": BALLS[k][3], "t": 0.0, "c": Color("ffe66b"), "size": 90})
 
 func _physics_process(dt: float) -> void:
@@ -161,10 +183,11 @@ func _play(dt: float) -> void:
 		golden = true
 		pops.append({"pos": Vector2(960, 330), "s": "GOLDEN GOAL!", "t": 0.0, "c": Color("ffcf3a"), "size": 110})
 		Sfx.play("win", -6, 1.3)
+	if gifts: _gifts(dt)
 	_cars(dt)
 	_move_ball(dt)
 	# Nobody can get it out? Throw in a new one.
-	slow_t = slow_t + dt if bv.length() < 45.0 and ball.distance_to(MID) > 90.0 else 0.0
+	slow_t = slow_t + dt if ice <= 0.0 and bv.length() < 45.0 and ball.distance_to(MID) > 90.0 else 0.0
 	if slow_t > 4.0 or (golden and left < -45.0 and ball.distance_to(MID) > 90.0 and slow_t > 1.5):
 		_puff(ball, 16, Color.WHITE, 260)
 		ball = MID
@@ -185,6 +208,141 @@ func _end() -> void:
 		return goals_by[a] > goals_by[b] if goals_by[a] != goals_by[b] else a < b)
 	finish(order)
 
+# ---------------------------------------------------------------- presents
+func _has(i: int, what: String) -> bool:
+	return power[i].get(what, 0.0) > 0.0
+
+func _gifts(dt: float) -> void:
+	for i in n:
+		for k in power[i]: power[i][k] = maxf(0.0, power[i][k] - dt)
+	for q in wall.size(): wall[q] = maxf(0.0, wall[q] - dt)
+	ice = maxf(0.0, ice - dt)
+	box_t -= dt
+	if box_t <= 0.0 and boxes.size() < 2:
+		box_t = randf_range(4.0, 6.5)
+		_drop_box()
+	for b in boxes:
+		b.t += dt
+		if b.t < 0.4: continue
+		for i in n:
+			if cars[i].position.distance_to(b.pos) < CAR_R * size[i] + 34.0:
+				_take(i, b.kind)
+				b.t = 99.0
+				break
+	boxes = boxes.filter(func(b): return b.t < 14.0)
+	for i in n:
+		if _has(i, "magnet") and ice <= 0.0:   # the ball wants to be in front of this car
+			var to := cars[i].position + Vector2.from_angle(cars[i].heading) * (float(BALLS[kind][0]) + 30.0) - ball
+			if to.length() < 430.0: bv += to.normalized() * 1500.0 * dt - bv * 1.2 * dt
+	if storm.is_empty(): return
+	storm.t += dt
+	if storm.t > GIFTS.tornado[1]:
+		storm = {}
+		return
+	var aim := _own_goal(1 - _team(storm.by)) if teams else _easiest(storm.by, storm.pos)
+	storm.pos += ((aim - storm.pos).normalized() * 125.0 + Vector2.from_angle(clock * 2.3) * 110.0) * dt
+	storm.pos = _inside(storm.pos, 90.0)
+	var f := clampf(minf(storm.t, GIFTS.tornado[1] - storm.t) / 0.6, 0.0, 1.0)
+	if ice <= 0.0: bv += _suck(ball, 330.0) * f * 1500.0 * dt - bv * 0.9 * f * float(ball.distance_to(storm.pos) < 200.0) * dt
+	for i in n:
+		if _team(i) != _team(storm.by): cars[i].vel += _suck(cars[i].position, 230.0) * f * 1300.0 * dt
+
+## Inwards and round, weaker further out.
+func _suck(p: Vector2, reach: float) -> Vector2:
+	var d: Vector2 = storm.pos - p
+	if d.length() > reach or d.length() < 1.0: return Vector2.ZERO
+	return (d.normalized() + d.normalized().orthogonal() * 0.8) * (1.0 - d.length() / reach * 0.6)
+
+## Not under anybody's wheels, and rather near a car of the side that is behind.
+func _drop_box() -> void:
+	var low := range(n).filter(func(i): return goals[_team(i)] == goals.min())
+	var friend: Vector2 = cars[low.pick_random()].position
+	var best := Vector2.ZERO
+	var top := INF
+	for k in 8:
+		var p := _inside(Vector2(randf_range(pitch.position.x, pitch.end.x), randf_range(pitch.position.y, pitch.end.y)), 110.0)
+		var near := INF
+		for c in cars: near = minf(near, c.position.distance_to(p))
+		var v := p.distance_to(friend) + (2000.0 if near < 170.0 else 0.0)
+		if v < top:
+			top = v
+			best = p
+	boxes.append({"pos": best, "kind": str(opts.get("gift", GIFTS.keys().pick_random())), "t": 0.0})
+	Sfx.play("pop", -8, 1.3)
+
+func _take(i: int, what: String) -> void:
+	var g: Array = GIFTS[what]
+	match what:
+		"wall": wall[_team(i)] = g[1]
+		"freeze":
+			ice = g[1]
+			bv = Vector2.ZERO
+		"tornado": storm = {"pos": cars[i].position, "t": 0.0, "by": i}
+		_: power[i][what] = g[1]
+	Sfx.play("pick")
+	_puff(cars[i].position, 14, Color(g[2]), 260)
+	pops.append({"pos": cars[i].position + Vector2(0, -60), "s": g[0], "t": 0.0, "c": Color(g[2]).lightened(0.2), "size": 48})
+
+func _icon(ci: Node2D, what: String, p: Vector2, s: float) -> void:
+	var col := Color(GIFTS[what][2])
+	match what:
+		"magnet":
+			ci.draw_arc(p + Vector2(0, 2) * s, 11.0 * s, 0, PI, 16, col, 8.0 * s)
+			for x in [-11.0, 11.0]:
+				ci.draw_rect(Rect2(p + Vector2(x - 4.0, -9.0) * s, Vector2(8, 11) * s), col)
+				ci.draw_rect(Rect2(p + Vector2(x - 4.0, -14.0) * s, Vector2(8, 6) * s), Color("8d93a3"))
+		"boot":
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-11, -15) * s, p + Vector2(2, -15) * s, p + Vector2(3, -1) * s, p + Vector2(16, 5) * s, p + Vector2(16, 12) * s, p + Vector2(-11, 12) * s]), col.darkened(0.25))
+			for x in [-7.0, 2.0, 11.0]: ci.draw_rect(Rect2(p + Vector2(x - 2.0, 12) * s, Vector2(4, 4) * s), Color("33303f"))
+		"giant":
+			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				var o: Vector2 = d.orthogonal()
+				ci.draw_colored_polygon(PackedVector2Array([p + d * 17.0 * s, p + (d * 7.0 + o * 8.0) * s, p + (d * 7.0 - o * 8.0) * s]), col.darkened(0.2))
+			ci.draw_circle(p, 5.0 * s, col.darkened(0.2))
+		"wall":
+			for y in 3:
+				for x in 2: ci.draw_rect(Rect2(p + Vector2(-15.0 + x * 15.5 + (3.0 if y == 1 else 0.0), -12.0 + y * 8.5) * s, Vector2(13, 7) * s), col.darkened(0.25))
+		"freeze":
+			for k in 3: ci.draw_line(p - Vector2.from_angle(k * PI / 3.0) * 15.0 * s, p + Vector2.from_angle(k * PI / 3.0) * 15.0 * s, Color("3fa9dd"), 4.0 * s)
+		"tornado":
+			for k in 4: ci.draw_line(p + Vector2(-15 + k * 3.5, -12 + k * 8) * s, p + Vector2(15 - k * 3.5, -12 + k * 8) * s, Color("6d7285"), 4.5 * s)
+
+func _draw_gifts(ci: Node2D) -> void:
+	for q in wall.size():
+		if wall[q] <= 0.0 or wall[q] < 1.5 and int(wall[q] * 8.0) % 2 == 0: continue   # blinks before it goes
+		var w := _out(q).orthogonal() * _goal_half(q)
+		ci.draw_line(_own_goal(q) - w, _own_goal(q) + w, Color("4aa5cf"), 26.0)
+		ci.draw_line(_own_goal(q) - w, _own_goal(q) + w, Color("c9f1ff"), 16.0)
+	for b in boxes:
+		if b.t > 12.0 and int(b.t * 8.0) % 2 == 0: continue
+		var s := minf(1.0, b.t * 3.0) * (1.0 + 0.06 * sin(clock * 5.0))
+		ci.draw_circle(b.pos + Vector2(5, 9), 34.0 * s, Color(0, 0, 0, 0.25))
+		ci.draw_circle(b.pos, 35.0 * s, Color(GIFTS[b.kind][2]))
+		ci.draw_circle(b.pos, 29.0 * s, Color("fffaf0"))
+		_icon(ci, b.kind, b.pos, 1.15 * s)
+	for i in n:
+		var k := 0
+		for what in power[i]:
+			var left_: float = power[i][what]
+			if left_ <= 0.0: continue
+			var p := cars[i].position + Vector2(-46 + k * 46, -62.0 * size[i])
+			ci.draw_circle(p, 20.0, Color("fffaf0"))
+			_icon(ci, what, p, 0.7)
+			ci.draw_arc(p, 21.0, -PI * 0.5, -PI * 0.5 + TAU * left_ / float(GIFTS[what][1]), 28, Color(GIFTS[what][2]).darkened(0.1), 5.0)
+			k += 1
+		if _has(i, "magnet") and ball.distance_to(cars[i].position) < 470.0:
+			for q in 3: ci.draw_arc(cars[i].position, 60.0 + fposmod(q * 40.0 - clock * 120.0, 120.0), cars[i].heading - 0.7, cars[i].heading + 0.7, 14, Color(1, 0.4, 0.4, 0.5), 5.0)
+	if ice > 0.0:
+		var r: float = BALLS[kind][0]
+		ci.draw_rect(Rect2(ball - Vector2.ONE * (r + 9), Vector2.ONE * (r + 9) * 2), Color(0.75, 0.93, 1.0, 0.5))
+		ci.draw_rect(Rect2(ball - Vector2.ONE * (r + 9), Vector2.ONE * (r + 9) * 2), Color("e9faff"), false, 5.0)
+	if not storm.is_empty():
+		var f := clampf(minf(storm.t, GIFTS.tornado[1] - storm.t) / 0.6, 0.0, 1.0)
+		ci.draw_circle(storm.pos, 90.0 * f, Color(0.35, 0.36, 0.45, 0.25))
+		for k in 9:
+			var a := clock * (9.0 - k * 0.4) + k
+			ci.draw_arc(storm.pos + Vector2(sin(clock * 3.0 + k * 0.5) * 8.0, -k * 15.0), (16.0 + k * 10.0) * f, a, a + 4.6, 22, Color(0.93, 0.94, 1.0, 0.75 * f), 8.0)
+
 # ---------------------------------------------------------------- cars
 func _cars(dt: float) -> void:
 	for i in n:
@@ -201,9 +359,12 @@ func _cars(dt: float) -> void:
 			c.vel = Vector2.from_angle(c.heading) * maxf(c.vel.length(), 420.0)
 			Sfx.play("boost", -6, randf_range(0.95, 1.1))
 		if dash[i] > 0.0 and randf() < 0.6: _puff(c.position, 1, Players.COLORS[i].lightened(0.5), 40)
+		size[i] = move_toward(size[i], 1.8 if _has(i, "giant") else 1.0, 1.6 * dt)
+		c.scale = Vector2.ONE * 1.25 * size[i]
+		c.mass = size[i] * size[i]
 		c.drive(dt, inp.turn, inp.throttle)
 		var p := c.position
-		c.position = _inside(p, CAR_R)
+		c.position = _inside(p, CAR_R * size[i])
 		var nn := c.position - p
 		if nn.length() > 0.01:
 			nn = nn.normalized()
@@ -211,7 +372,7 @@ func _cars(dt: float) -> void:
 			if into < 0.0: c.vel -= nn * into * 1.3
 	for a in n:
 		for b in range(a + 1, n):
-			var hard := Car.collide(cars[a], cars[b], 1.0)
+			var hard := Car.collide(cars[a], cars[b], 1.0, (size[a] + size[b]) * 0.5)
 			if hard > 140.0:
 				Sfx.play("bump", clampf(hard / 120.0 - 10.0, -10.0, 0.0))
 				_puff((cars[a].position + cars[b].position) * 0.5, 5, Color("fff4dc"), 140)
@@ -251,6 +412,9 @@ func _bot(i: int, dt: float) -> Dictionary:
 		first = closer < 2 or there.distance_to(mine) < 330.0
 	var go: Vector2
 	var shoot := false
+	for x in boxes:   # a present close by is worth a small detour
+		var d: float = c.position.distance_to(x.pos)
+		if d < (190.0 if first else 420.0) and d < there.distance_to(mine): return Players.point_at(x.pos - c.position, c.heading)
 	if first:
 		var aim := (target - there).normalized()
 		var br: float = BALLS[kind][0]
@@ -287,13 +451,18 @@ func _move_ball(dt: float) -> void:
 		var c := cars[i]
 		var d := ball - c.position
 		var dist := d.length()
-		if dist >= r + CAR_R: continue
+		var cr := CAR_R * size[i]
+		if dist >= r + cr: continue
 		var nn := d / dist if dist > 0.01 else Vector2.RIGHT
-		ball = c.position + nn * (r + CAR_R)
+		if ice > 0.0:   # frozen: the car bounces off
+			c.position = ball - nn * (r + cr)
+			c.vel -= nn * maxf(0.0, c.vel.dot(nn)) * 1.3
+			continue
+		ball = c.position + nn * (r + cr)
 		var rel := (c.vel - bv).dot(nn)
 		if rel <= 0.0: continue
-		var kick := rel * 1.45 * float(b[1]) * (1.35 if dash[i] > 0.0 else 1.0) + 40.0
-		bv = (bv + nn * kick).limit_length(1250.0)
+		var kick := rel * 1.45 * float(b[1]) * (1.35 if dash[i] > 0.0 else 1.0) * (1.6 if _has(i, "boot") else 1.0) + 40.0
+		bv = (bv + nn * kick).limit_length(1650.0 if _has(i, "boot") else 1250.0)
 		c.vel -= nn * rel * (0.55 if kind == "bowling" else 0.25)
 		touched.erase(i)
 		touched.push_front(i)
@@ -310,7 +479,7 @@ func _move_ball(dt: float) -> void:
 		var half := _goal_half(q)
 		var deep := (ball - g).dot(o)
 		var across := (ball - g).dot(o.orthogonal())
-		if absf(across) < half - r * 0.55 and deep > -r - 2.0:
+		if wall[q] <= 0.0 and absf(across) < half - r * 0.55 and deep > -r - 2.0:
 			if state == "play" and deep > r * 0.35: _goal(1 - q if teams else q)
 			if deep > _deep(q) - r:   # the net
 				deep = _deep(q) - r
@@ -441,11 +610,15 @@ func _draw_under(ci: Node2D) -> void:
 		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-15, 14), p + Vector2(15, 14), p + Vector2(6, -14), p + Vector2(-6, -14)]), _col(fan).darkened(0.25))
 		ci.draw_circle(p + Vector2(0, -20), 12.0, _col(fan))
 	for i in n:
-		ci.draw_circle(cars[i].position, 43.0, Color(_col(_team(i)), 0.35))
-		ci.draw_arc(cars[i].position, 43.0, 0, TAU, 32, _col(_team(i)), 5.0)
-		if cd[i] > 0.0: ci.draw_arc(cars[i].position, 51.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd[i] / 1.6), 28, Color(1, 1, 1, 0.8), 4.0)
+		ci.draw_circle(cars[i].position, 43.0 * size[i], Color(_col(_team(i)), 0.35))
+		ci.draw_arc(cars[i].position, 43.0 * size[i], 0, TAU, 32, _col(_team(i)), 5.0)
+		if cd[i] > 0.0: ci.draw_arc(cars[i].position, 43.0 * size[i] + 8.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd[i] / 1.6), 28, Color(1, 1, 1, 0.8), 4.0)
 
 func _draw_over(ci: Node2D) -> void:
+	_draw_ball(ci)
+	_draw_gifts(ci)
+
+func _draw_ball(ci: Node2D) -> void:
 	var r: float = BALLS[kind][0]
 	ci.draw_circle(ball + Vector2(8, 12), r, Color(0, 0, 0, 0.28))
 	match kind:

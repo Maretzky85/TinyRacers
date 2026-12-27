@@ -48,6 +48,7 @@ const SETUP = {
 		["best", "HOW LONG", ["3 ROUNDS", "5 ROUNDS", "7 ROUNDS"], [3, 5, 7], 0]],
 	"football": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 1],
 		["ball", "BALL", ["CHANGES AFTER GOALS", "FOOTBALL", "BEACH BALL", "BOWLING BALL", "TENNIS BALL"], [null, "foot", "beach", "bowling", "tennis"], 0],
+		["presents", "PRESENTS", ["ON", "OFF"], [1, 0], 0],
 		["time", "HOW LONG", ["90 SECONDS", "2 MINUTES", "3 MINUTES", "1 MINUTE"], [90, 120, 180, 60], 0]],
 }
 var setup := {}            # "game.question": number of the answer
