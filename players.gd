@@ -14,6 +14,14 @@ const TEAM_NAME = ["TEAM SUN", "TEAM MOON"]
 var standin := false     # during a game: a bot drives for a player whose controller is gone
 var pads := {}           # connected in the last frame
 var fake = null          # tools/padtest.gd: list of pad numbers instead of real ones
+var fake_down := {}      # and the buttons they hold: {pad number: [button]}
+## Buttons of one pad: what it does -> button. 104 and 105 are the triggers. Changed on the CONTROLLERS screen.
+const KEYS = {"ok": 0, "back": 1, "alt": 2, "gas": 105, "brake": 104, "start": 6}
+## Named by place, because the letters differ between makers.
+const BUTTONS = {0: "BOTTOM BUTTON", 1: "RIGHT BUTTON", 2: "LEFT BUTTON", 3: "TOP BUTTON", 4: "SELECT / VIEW", 6: "START / MENU", 7: "LEFT STICK CLICK", 8: "RIGHT STICK CLICK", 9: "LEFT SHOULDER", 10: "RIGHT SHOULDER", 104: "LEFT TRIGGER", 105: "RIGHT TRIGGER"}
+var keys := {}           # "pad0": like KEYS
+var slot := {}           # "pad0": name under which its keys are saved
+var hush := {}           # pads that must let go of all buttons first
 
 ## picks: palette index per player.
 func set_colors(picks: Array) -> void:
@@ -36,6 +44,21 @@ func devices() -> Array:
 func _check_pads() -> void:
 	var now := {}
 	for d in devices(): now[d] = true
+	for d in slot.keys():
+		if not now.has(d):
+			slot.erase(d)
+			keys.erase(d)
+	for d: String in now:
+		if slot.has(d) or not d.begins_with("pad"): continue
+		var k := 0   # two of the same model: first, second...
+		var id := Input.get_joy_guid(int(d.substr(3))) if fake == null else "test"
+		if id == "": id = "pad"
+		while slot.values().has("%s_%d" % [id, k]): k += 1
+		slot[d] = "%s_%d" % [id, k]
+		keys[d] = KEYS.duplicate()
+		var kept: Dictionary = Opt.pads.get(slot[d], {})
+		for q in kept:
+			if KEYS.has(q) and BUTTONS.has(kept[q]): keys[d][q] = kept[q]
 	for r in roster:
 		if standin and r.dev != "bot" and not now.has(r.dev):
 			r["lost"] = r.dev
@@ -58,6 +81,12 @@ func _physics_process(_dt: float) -> void:
 	for dev in devices():
 		var prev: Dictionary = st.get(dev, {})
 		var s := _read(dev)
+		if hush.has(dev):   # the button that was just chosen must not do anything yet
+			if down_now(dev).is_empty(): hush.erase(dev)
+			else:
+				for k in ["action", "alt", "start", "back"]:
+					s[k] = true
+					prev[k] = true
 		for k in ["action", "alt", "start", "back"]:
 			s[k + "_just"] = s[k] and not prev.get(k, true)
 		s["nx"] = int(signf(s.dir.x)) if absf(s.dir.x) > 0.5 else 0
@@ -69,6 +98,35 @@ func _physics_process(_dt: float) -> void:
 
 func _key(k: Key) -> bool:
 	return Input.is_physical_key_pressed(k)
+
+func _pressed(id: int, b: int) -> bool:
+	if fake != null: return fake_down.get(id, []).has(b)
+	if b >= 100: return Input.get_joy_axis(id, (b - 100) as JoyAxis) > 0.35
+	return Input.is_joy_button_pressed(id, b as JoyButton)
+
+## All buttons of this pad that are held (without the cross).
+func down_now(dev: String) -> Array:
+	return BUTTONS.keys().filter(func(b): return _pressed(int(dev.substr(3)), b))
+
+func is_down(dev: String, what: String) -> bool:
+	return keys.has(dev) and _pressed(int(dev.substr(3)), keys[dev][what])
+
+## Gives a button to `what`; whatever had it before gets the old one.
+func bind(dev: String, what: String, b: int) -> void:
+	var m: Dictionary = keys[dev]
+	for q in m:
+		if m[q] == b: m[q] = m[what]
+	m[what] = b
+	hush[dev] = true
+	Opt.set_pad(slot[dev], m)
+
+func unbind(dev: String) -> void:
+	keys[dev] = KEYS.duplicate()
+	hush[dev] = true
+	Opt.set_pad(slot[dev], keys[dev])
+
+func pad_label(dev: String) -> String:
+	return Input.get_joy_name(int(dev.substr(3))) if fake == null else "Test pad"
 
 func _axis(neg: bool, pos: bool) -> float:
 	return float(pos) - float(neg)
@@ -96,18 +154,19 @@ func _read(dev: String) -> Dictionary:
 		if v.length() < 0.25:
 			v = Vector2.ZERO
 		var dp := Vector2(
-			_axis(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_LEFT), Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_RIGHT)),
-			_axis(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_UP), Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_DOWN)))
+			_axis(_pressed(id, JOY_BUTTON_DPAD_LEFT), _pressed(id, JOY_BUTTON_DPAD_RIGHT)),
+			_axis(_pressed(id, JOY_BUTTON_DPAD_UP), _pressed(id, JOY_BUTTON_DPAD_DOWN)))
 		if dp != Vector2.ZERO:
 			v = dp
 		s.dir = v
-		var a := Input.is_joy_button_pressed(id, JOY_BUTTON_A)
-		s.alt = Input.is_joy_button_pressed(id, JOY_BUTTON_X) or Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_SHOULDER)
+		var a := is_down(dev, "ok")
+		# the right shoulder does the same, unless it was given to something else
+		s.alt = is_down(dev, "alt") or _pressed(id, JOY_BUTTON_RIGHT_SHOULDER) and not keys.get(dev, KEYS).values().has(JOY_BUTTON_RIGHT_SHOULDER)
 		s.action = a or s.alt
-		s.start = Input.is_joy_button_pressed(id, JOY_BUTTON_START)
-		s.back = Input.is_joy_button_pressed(id, JOY_BUTTON_B)
-		s.gas = a or Input.get_joy_axis(id, JOY_AXIS_TRIGGER_RIGHT) > 0.3
-		s.brake = Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) > 0.3
+		s.start = is_down(dev, "start")
+		s.back = is_down(dev, "back")
+		s.gas = a or is_down(dev, "gas")
+		s.brake = is_down(dev, "brake")
 	s.dir = s.dir.limit_length(1.0)
 	return s
 

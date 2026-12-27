@@ -54,6 +54,7 @@ func _ready() -> void:
 		if ResourceLoader.exists("res://games/%s.gd" % g): entries.append(g)
 	entries.append("music")
 	entries.append("extras")
+	entries.append("pads")
 	entries.append("quit")
 	Sfx.play_music("menu")
 	var top := CanvasLayer.new()
@@ -85,6 +86,8 @@ func _physics_process(dt: float) -> void:
 		"menu": _menu()
 		"setup": _setup()
 		"extras": _extras()
+		"pads":
+			if controllers.step(dt, _menu_devs()): _go("menu")
 		"build": pass   # games/builder.gd runs itself
 		"play":
 			if paused:
@@ -121,7 +124,7 @@ func _menu_devs() -> Array:
 	var here := Players.devices()
 	for j in joined:
 		if here.has(j.dev): return [j.dev]
-	if state == "setup" and here.has(chooser): return [chooser]
+	if state in ["setup", "pads"] and here.has(chooser): return [chooser]
 	return here
 
 func _menu_just(what: String) -> bool:
@@ -318,6 +321,9 @@ func _menu() -> void:
 			match entries[sel]:
 				"quit": get_tree().quit()
 				"extras": _go("extras")
+				"pads":
+					controllers = Controllers.new()
+					_go("pads")
 				"music": Sfx.juke_step(1)
 				_: _enter_setup(entries[sel])
 			return
@@ -348,6 +354,9 @@ func _track_built(path: String) -> void:
 	mix_pos = -1
 	gp = false
 	_launch("racers", _with({"track": track_sel - 1}))
+
+const Controllers = preload("res://controllers.gd")
+var controllers: Controllers
 
 const EXTRA_COLS = 3
 var extra_sel := 0
@@ -526,6 +535,9 @@ func _draw_ui(ci: Node2D) -> void:
 		"menu": _draw_menu(ci)
 		"extras": _draw_extras(ci)
 		"setup": _draw_setup(ci)
+		"pads":
+			_backdrop(ci)
+			controllers.draw(ci, self)
 		"result": _draw_result(ci)
 		"play":
 			if paused:
@@ -623,6 +635,9 @@ func _entry_text(id: String) -> Array:
 		"extras":
 			ttl = "EXTRAS"
 			sub = "switch things on and off"
+		"pads":
+			ttl = "CONTROLLERS"
+			sub = "Switch pad: swap A and B here"
 		"music":
 			ttl = "JUKEBOX"
 			sub = "< %s >" % Sfx.juke_name()

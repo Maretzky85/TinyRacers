@@ -54,6 +54,7 @@ const SETUP = {
 		["time", "HOW LONG", ["90 SECONDS", "2 MINUTES", "3 MINUTES", "1 MINUTE"], [90, 120, 180, 60], 0]],
 }
 var setup := {}            # "game.question": number of the answer
+var pads := {}             # controller: its buttons, see Players.KEYS
 var wins := {}             # colour name: matches won by a human
 
 func _ready() -> void:
@@ -66,6 +67,10 @@ func _ready() -> void:
 	var c := ConfigFile.new()
 	if save and c.load(PATH) == OK:
 		for d in DEFS: values[d[0]] = bool(c.get_value("extras", d[0], d[3]))
+		if c.has_section("pads"):
+			for k in c.get_section_keys("pads"):
+				var m = c.get_value("pads", k)
+				if m is Dictionary: pads[k] = m
 		for g: String in SETUP:
 			for q in SETUP[g]:
 				var key: String = g + "." + q[0]
@@ -86,6 +91,10 @@ func add_win(who: String) -> void:
 
 func defaults() -> void:
 	for d in DEFS: values[d[0]] = d[3]
+
+func set_pad(id: String, m: Dictionary) -> void:
+	pads[id] = m.duplicate()
+	_write()
 
 func pick(g: String, q: Array) -> int:
 	return setup.get(g + "." + q[0], q[4])
@@ -125,4 +134,5 @@ func _write() -> void:
 	for k in values: c.set_value("extras", k, values[k])
 	for k in volume: c.set_value("volume", k, volume[k])
 	for k in setup: c.set_value("setup", k, setup[k])
+	for k in pads: c.set_value("pads", k, pads[k])
 	c.save(PATH)

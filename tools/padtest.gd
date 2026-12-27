@@ -7,6 +7,11 @@ func ok(what: String, yes: bool) -> void:
 	print("WRONG: ", what)
 func frames(k: int) -> void:
 	for i in k: await get_tree().physics_frame
+func tap(pad: int, b: int) -> void:
+	Players.fake_down = {pad: [b]}
+	await frames(4)
+	Players.fake_down = {}
+	await frames(4)
 func _ready() -> void:
 	Players.fake = [0, 1, 2]
 	var m = load("res://main.tscn").instantiate()
@@ -50,5 +55,42 @@ func _ready() -> void:
 	if m.state == "setup": m._go("lobby")
 	await frames(20)
 	ok("nobody left: out of the lobby", m.state != "lobby" and m.joined.is_empty())
+	# buttons: every pad its own
+	Players.fake = [0, 1]
+	await frames(3)
+	m._to_menu()
+	m.sel = m.entries.find("pads")
+	await frames(20)
+	await tap(0, 0)
+	ok("screen opens", m.state == "pads")
+	await frames(25)
+	await tap(0, 14)   # first line: swap
+	ok("swapped", Players.keys.pad0.ok == 1 and Players.keys.pad0.back == 0)
+	ok("the other pad is untouched", Players.keys.pad1.ok == 0)
+	await tap(1, 12)
+	await tap(1, 14)   # second line: new OK button
+	await tap(1, 3)
+	ok("own button", Players.keys.pad1.ok == 3 and m.state == "pads")
+	await tap(1, 14)
+	await tap(1, 1)    # a button that was in use: they change places
+	ok("no button twice", Players.keys.pad1.ok == 1 and Players.keys.pad1.back == 3)
+	ok("saved apart", Opt.pads.size() == 2)
+	await tap(1, 3)
+	ok("only the first player closes it", m.state == "pads")
+	Players.fake = [1]
+	await frames(3)
+	Players.fake = [0, 1]
+	await frames(3)
+	ok("remembered after switching off", Players.keys.pad0.ok == 1 and Players.keys.pad1.ok == 1)
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_cmdline_user_args()[0])
+	m.chooser = "pad0"
+	await tap(0, 0)
+	ok("swapped back button closes", m.state == "menu")
+	m.sel = 0
+	await frames(20)
+	await tap(0, 1)
+	ok("swapped OK button works", m.state == "setup")
 	print("PADTEST OK" if bad == 0 else "PADTEST FAILED")
 	get_tree().quit()
