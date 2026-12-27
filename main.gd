@@ -106,8 +106,9 @@ func _physics_process(dt: float) -> void:
 					Sfx.play("bump", -8)
 				if t > 1.0 and s.action_just or t > 20.0: _next()
 				elif Players.any_just("back") and t > 1.0: _to_menu()
-			elif t > 1.0 and Players.any_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
+			elif t > (1.6 if _finished() else 1.0) and Players.any_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
 			elif Players.any_just("back") and t > 1.0: _to_menu()
+			elif _finished() and Players.any_just("start") and t > 1.0: _again_other()
 
 func _set_pause(p: bool) -> void:
 	paused = p
@@ -447,7 +448,28 @@ func _next() -> void:
 			gp_used.append(k)
 			_launch("racers", _with({"rounds": 3, "track": k}))
 		else: _launch(mix[mix_pos], _with({"rounds": 2}))
-	else: _to_menu()
+	else: _rematch()
+
+## That was the last game of the match, not one in the middle of a mix or Grand Prix.
+func _finished() -> bool:
+	return mix_pos < 0 or mix_pos == mix.size() - 1
+
+## The same game with the same players, cars, teams and rules. Without a player (tests) back to the menu.
+func _rematch() -> void:
+	if pending == "" or joined.is_empty():
+		_to_menu()
+		return
+	Sfx.play("go")
+	_choose(pending)
+
+## Same game, but let us change teams, cars or rules first.
+func _again_other() -> void:
+	if pending == "":
+		_to_menu()
+		return
+	Players.standin = false
+	Sfx.play("pick")
+	_enter_setup(pending)
 
 func _to_menu() -> void:
 	Players.standin = false
@@ -664,6 +686,8 @@ func _draw_extras(ci: Node2D) -> void:
 	Minigame.text(ci, Vector2(960, 965), Opt.DEFS[extra_sel][2], 42, Color("ffeeb0"))
 	Minigame.text(ci, Vector2(960, 1040), "A / Enter: on or off      B / Backspace: back", 30, Color("c9d4ff"))
 
+const AGAIN = "A / Enter: PLAY AGAIN      Start / Esc: change rules or teams      B / Backspace: menu"
+
 func _draw_result(ci: Node2D) -> void:
 	_backdrop(ci)
 	var final := mix_pos < 0 or mix_pos == mix.size() - 1
@@ -673,7 +697,7 @@ func _draw_result(ci: Node2D) -> void:
 		Podium.draw(ci, ranking, t, champ + (" WINS THE GRAND PRIX!" if gp else " WINS!"))
 		if mix_pos >= 0 and t > 2.0:
 			for k in ranking.size(): Minigame.text(ci, Vector2([960, 600, 1320, 1690][k], 1000), "%d points" % Players.roster[ranking[k]].score, 34)
-		if t > 1.0: Minigame.text(ci, Vector2(960, 1050), "A / Enter: menu", 34, Color("ffe66b"))
+		if t > 1.0: Minigame.text(ci, Vector2(960, 1050), AGAIN, 34, Color("ffe66b"))
 		return
 	Minigame.text(ci, Vector2(960, 120), champ + (" WINS!" if final else " WINS RACE %d!" % (mix_pos + 1) if gp else " TAKES " + GAMES[game_id][0] + "!"), 120 if final else 80, Players.COLORS[win])
 	var order: Array = ranking.duplicate()
@@ -693,8 +717,8 @@ func _draw_result(ci: Node2D) -> void:
 	if _choosing():
 		_draw_offer(ci)
 		return
-	var foot := "A / Enter: menu"
+	var foot := AGAIN
 	if not final:
 		var last := mix_pos + 1 == mix.size() - 1
 		foot = "Next (%d/%d): %s%s" % [mix_pos + 2, mix.size(), GAMES[mix[mix_pos + 1]][0], "  DOUBLE POINTS!" if last else ""]
-	Minigame.text(ci, Vector2(960, 950), foot, 50, Color("ffe66b"))
+	Minigame.text(ci, Vector2(960, 950), foot, 34 if final else 50, Color("ffe66b"))
