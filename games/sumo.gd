@@ -44,7 +44,7 @@ var rounds := 3
 var teams := false
 var team_wins := [0, 0]
 var arena := "cake"
-var saved := {}               # princesses who have used their wings this round
+var saved := {}               # princesses who have used their wings in this match
 var bag: Array = []           # arenas still to come
 var turn := 0.0               # vinyl: angle and speed of the record
 var spin := 0.0
@@ -109,7 +109,6 @@ func _start_round() -> void:
 	step_i = 0
 	last_beep = -1
 	fallen.clear()
-	saved.clear()
 	balls.clear()
 	if bag.is_empty():
 		bag = ARENAS.keys()
@@ -353,7 +352,7 @@ func _power(i: int) -> float:
 
 ## Lucky Charm (lobby): harder to push around.
 func _sturdy(i: int) -> float:
-	return 2.2 if Players.princess(i) else 1.4 if Players.roster[i].get("charm", false) else 1.0
+	return 1.25 if Players.princess(i) else 1.4 if Players.roster[i].get("charm", false) else 1.0
 
 func _bump(a: int, b: int, dt: float) -> void:
 	var key := a * 10 + b
@@ -401,16 +400,11 @@ func _bump(a: int, b: int, dt: float) -> void:
 	if hard > 560.0:
 		pops.append({"pos": mid + Vector2(0, -50), "s": ["BONK!", "WHAM!", "POW!", "BOOF!"].pick_random(), "t": 0.0, "c": Color("ffe45e")})
 
-## Princess: she cannot drive over the edge herself, and the first time somebody pushes her off she flies back.
+## Princess: she falls like everybody else, but once in a match she flies back.
 func _keep(i: int) -> void:
 	var car: Car = ps[i].car
 	var off := car.position - C
-	if off.length() <= radius - 14.0: return
-	if (ps[i].kb as Vector2).length() < 190.0:
-		var nn := off.normalized()
-		car.position = C + nn * (radius - 14.0)
-		car.vel -= nn * maxf(0.0, car.vel.dot(nn))
-	elif off.length() > radius + 8.0 and not saved.has(i):
+	if off.length() > radius + 8.0 and not saved.has(i):
 		saved[i] = true
 		for k in 26: _puff(car.position.lerp(C, k / 26.0), Vector2.from_angle(randf() * TAU) * 60, 10, Color("ffb3dd"), 0.8)
 		car.position = C + off.normalized() * radius * 0.35

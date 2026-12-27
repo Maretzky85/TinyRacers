@@ -640,16 +640,13 @@ func _star(i: int) -> void:
 ## Spin a car unless it is protected.
 func _hit(i: int, t: float) -> bool:
 	if star_t[i] > 0.0 or big_t[i] > 0.0: return false
-	if Players.princess(i):   # nothing makes a princess spin
-		_puff(cars[i].position, 4, Color("ff9cd2"), 200)
-		return false
 	if bubble[i] and cars[i].immune_t <= 0.0:
 		bubble[i] = false
 		cars[i].immune_t = 1.0
 		_puff(cars[i].position, 16, Color(0.7, 0.92, 1.0, 0.9), 260)
 		Sfx.play("pop", -2, 1.4)
 		return false
-	if cars[i].spin(t * (0.6 if charm[i] else 1.0)):
+	if cars[i].spin(t * (0.45 if Players.princess(i) else 0.6 if charm[i] else 1.0)):
 		stats[i].hits += 1.0
 		return true
 	return false
@@ -858,10 +855,9 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	star_t[i] = maxf(0.0, star_t[i] - dt)
 	zap_t[i] = maxf(0.0, zap_t[i] - dt)
 	var royal := Players.princess(i)
-	if royal:   # grass, puddles and ice are no trouble
-		zap_t[i] = 0.0
-		sp = maxf(sp, 0.95)
-		gr = maxf(gr, 0.9)
+	if royal:   # grass, puddles and ice are less trouble
+		sp = maxf(sp, 0.8)
+		gr = maxf(gr, 0.6)
 		if c.vel.length() > 250.0 and randf() < 0.12: _puff(c.position - c.vel.normalized() * 30.0, 1, Color("ffb3dd"), 50)
 	if star_t[i] > 0.0:
 		sp = 1.3
@@ -881,10 +877,10 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	if charm[i]:
 		sp *= 1.06
 		# the clover finds a present every few seconds
-		if luck and item[i] == "" and int(st_t / (4.0 if royal else 6.0)) != int((st_t - dt) / (4.0 if royal else 6.0)): _give_item(i)
+		if luck and item[i] == "" and int(st_t / 6.0) != int((st_t - dt) / 6.0): _give_item(i)
 	# Quiet rubber band: the further behind, the faster (max +12 %)
 	# In proportion to the gap, and so slowly that nobody feels a push.
-	var help := clampf((lead_prog - prog[i] - 4) / 55.0, 0.0, 1.0) * ((0.38 if royal else 0.32 if charm[i] else 0.22) if luck else 0.12)
+	var help := clampf((lead_prog - prog[i] - 4) / 55.0, 0.0, 1.0) * ((0.32 if charm[i] else 0.22) if luck else 0.12)
 	band[i] = move_toward(band[i], help, (0.07 if help > band[i] else 0.12) * dt)
 	sp *= 1.0 + band[i]
 	var inp: Dictionary
@@ -1030,11 +1026,6 @@ func _screen(p: Vector2) -> Vector2:
 	return ((p - cam.position) * cam.zoom.x + HALF).clamp(Vector2(330, 190), Vector2(1590, 960))
 
 func _left_behind(i: int) -> void:
-	if Players.princess(i):   # the carriage brings her back, for free
-		pops.append({"pos": _screen(cars[i].position), "s": Players.NAMES[i] + ": THE CARRIAGE IS COMING!", "col": Color("ff9cd2"), "t": 0.0})
-		_gone(i)
-		fall_t[i] = 0.6
-		return
 	hearts[i] -= 1
 	stats[i].falls += 1.0
 	if st_t > SUDDEN: hearts[i] = 0
@@ -1044,9 +1035,6 @@ func _left_behind(i: int) -> void:
 		_eliminate(i)
 		return
 	pops.append({"pos": _screen(cars[i].position), "s": Players.NAMES[i] + " LEFT BEHIND!  -1 heart", "col": Players.COLORS[i], "t": 0.0})
-	_gone(i)
-
-func _gone(i: int) -> void:
 	away[i] = true
 	fall_t[i] = AWAY
 	cars[i].visible = false
@@ -1063,7 +1051,7 @@ func _rejoin(i: int) -> void:
 			if j != i and cars[j].alive and fall_t[j] <= 0.0: k = mini(k, prog[j])
 		k -= 6
 		if not _view().grow(-130.0).has_point(pts[posmod(k, np)]): k = prog[lead] - 7
-		if charm[i]: k = maxi(k, prog[lead] - (2 if Players.princess(i) else 5))      # close behind the leader
+		if charm[i]: k = maxi(k, prog[lead] - 5)      # close behind the leader
 		elif luck: k = maxi(k, prog[lead] - 14)
 		prog[i] = k
 	away[i] = false
@@ -1082,7 +1070,7 @@ func _assist(i: int, inp: Dictionary) -> void:
 	var goal := pts[posmod(k, np)] - _dir(k).orthogonal() * (0.0 if is_inf(lane) else lane)
 	var help := Players.point_at(goal - c.position, c.heading)
 	var off := absf((c.position - pts[posmod(prog[i], np)]).dot(_dir(prog[i]).orthogonal())) / (float(trk.width) * 0.5)
-	inp.turn = lerpf(inp.turn, help.turn, clampf(0.3 + off * 0.5, 0.3 if is_inf(lane) else 0.6, 0.8) if Players.princess(i) else clampf((off - 0.4) * 0.8, 0.0 if is_inf(lane) else 0.3, 0.45))
+	inp.turn = lerpf(inp.turn, help.turn, clampf(0.05 + off * 0.42, 0.05 if is_inf(lane) else 0.4, 0.5) if Players.princess(i) else clampf((off - 0.4) * 0.8, 0.0 if is_inf(lane) else 0.3, 0.45))
 
 ## Where across the road the next ruler is (0 = no ruler near).
 func _lane(i: int, k: int, fallback: float) -> float:
