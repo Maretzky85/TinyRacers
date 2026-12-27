@@ -106,14 +106,32 @@ func _physics_process(dt: float) -> void:
 					gp_cur = posmod(gp_cur + int(s.nx_just), gp_pick.size())
 					Sfx.play("bump", -8)
 				if t > 1.0 and s.action_just or t > 20.0: _next()
-				elif Players.any_just("back") and t > 1.0: _to_menu()
-			elif t > (1.6 if _finished() else 1.0) and Players.any_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
-			elif Players.any_just("back") and t > 1.0: _to_menu()
-			elif _finished() and Players.any_just("start") and t > 1.0: _again_other()
+				elif _menu_just("back") and t > 1.0: _to_menu()
+			elif t > (1.6 if _finished() else 1.0) and _menu_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
+			elif _menu_just("back") and t > 1.0: _to_menu()
+			elif _finished() and _menu_just("start") and t > 1.0: _again_other()
 
 func _set_pause(p: bool) -> void:
 	paused = p
 	get_tree().paused = p
+
+## The first player works the menus, so the others cannot jump about in them. Before anybody has joined it is any
+## device, then whoever picked the game. If the first player's controller is off, the next player takes over.
+func _menu_devs() -> Array:
+	var here := Players.devices()
+	for j in joined:
+		if here.has(j.dev): return [j.dev]
+	if state == "setup" and here.has(chooser): return [chooser]
+	return here
+
+func _menu_just(what: String) -> bool:
+	return _menu_devs().any(func(d): return Players.get_state(d).get(what + "_just", false))
+
+## Who that is, for the bottom line of the menu; "" while it is anybody.
+func _draw_boss(ci: Node2D, y: float) -> void:
+	var d := _menu_devs()
+	for k in joined.size():
+		if d.size() == 1 and joined[k].dev == d[0] and joined.size() > 1: Minigame.text(ci, Vector2(1660, y), "%s CHOOSES" % Players.NAMES[k], 30, Players.COLORS[k])
 
 ## Rules of the picked game (Opt.SETUP). Games without questions go straight to the lobby.
 var setup_row := 0
@@ -127,7 +145,7 @@ func _enter_setup(id: String) -> void:
 func _setup() -> void:
 	if t < 0.2: return
 	var qs: Array = Opt.SETUP[pending]
-	for dev in Players.devices():
+	for dev in _menu_devs():
 		var s := Players.get_state(dev)
 		if s.ny_just != 0:
 			setup_row = posmod(setup_row + int(s.ny_just), qs.size())
@@ -272,7 +290,7 @@ func _colors() -> void:
 
 func _menu() -> void:
 	if t < 0.2: return
-	for dev in Players.devices():
+	for dev in _menu_devs():
 		var s := Players.get_state(dev)
 		if s.ny_just != 0:
 			sel = posmod(sel + int(s.ny_just), entries.size())
@@ -337,7 +355,7 @@ var extra_sel := 0
 func _extras() -> void:
 	if t < 0.2: return
 	var c: int = Opt.DEFS.size()
-	for dev in Players.devices():
+	for dev in _menu_devs():
 		var s := Players.get_state(dev)
 		if s.ny_just != 0 or s.nx_just != 0:
 			var to := extra_sel + int(s.ny_just) * EXTRA_COLS + (int(s.nx_just) if s.ny_just == 0 else 0)
@@ -618,6 +636,7 @@ func _entry_text(id: String) -> Array:
 
 func _draw_setup(ci: Node2D) -> void:
 	_backdrop(ci)
+	_draw_boss(ci, 40)
 	var txt := _entry_text(pending)
 	Minigame.text(ci, Vector2(960, 130), txt[0], 110, Color("ffe66b"))
 	Minigame.text(ci, Vector2(960, 230), str(txt[1]).replace("< ", "").replace(" >", ""), 42)
@@ -635,6 +654,7 @@ func _draw_setup(ci: Node2D) -> void:
 
 func _draw_menu(ci: Node2D) -> void:
 	_backdrop(ci)
+	_draw_boss(ci, 95)
 	Minigame.text(ci, Vector2(960, 95), "TINY RACERS", 100, Color("ffe66b"))
 	var h := minf(118.0, 830.0 / entries.size())
 	for k in entries.size():

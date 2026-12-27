@@ -39,5 +39,23 @@ func _ready() -> void:
 		await get_tree().create_timer(1.3).timeout
 		await press(KEY_ESCAPE)
 		ok(id + " rules", m.state == "setup")
+	# only the first player moves the menu; the next one when that controller is off
+	Players.fake = [0]
+	m._to_menu()
+	m.joined = []
+	m._join("kb2")
+	m._join("kb1")
+	await get_tree().create_timer(0.4).timeout
+	m.sel = 0
+	await press(KEY_DOWN)
+	ok("second player cannot move the menu", m.sel == 0)
+	await press(KEY_S)
+	ok("first player can", m.sel == 1)
+	m.joined[0].dev = "pad5"
+	await press(KEY_DOWN)
+	ok("first one gone, second takes over", m.sel == 2)
+	m.joined = []
+	await press(KEY_S)
+	ok("nobody has joined: anybody", m.sel == 3)
 	print("AGAINTEST OK" if bad == 0 else "AGAINTEST FAILED")
 	get_tree().quit()

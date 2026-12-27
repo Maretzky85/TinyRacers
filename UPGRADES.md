@@ -7,6 +7,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 
 ## Done
+- Only the first player works the menus; the next one if that controller is off
 - Driving style PRINCESS: flies over holes and steers easily in Racers; wings once per match in Sumo, aimed shots in Football
 - BIG: Balloon battle: needle in front, three balloons behind; nobody is ever out
 - Football presents: magnet, big boot, giant, closed goal, frozen ball, tornado (setup screen: PRESENTS)
