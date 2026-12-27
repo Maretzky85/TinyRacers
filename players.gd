@@ -9,6 +9,9 @@ const EMPTY = {"dir": Vector2.ZERO, "action": false, "alt": false, "start": fals
 	"gas": false, "brake": false, "nx": 0, "ny": 0, "nx_just": 0, "ny_just": 0}
 var roster: Array = []   # [{dev:String, classic:bool, score:int}]
 var st: Dictionary = {}
+var standin := false     # during a game: a bot drives for a player whose controller is gone
+var pads := {}           # connected in the last frame
+var fake = null          # tools/padtest.gd: list of pad numbers instead of real ones
 
 ## picks: palette index per player.
 func set_colors(picks: Array) -> void:
@@ -22,11 +25,33 @@ func _ready() -> void:
 
 func devices() -> Array:
 	var d: Array = ["kb1", "kb2"]
-	for id in Input.get_connected_joypads():
+	for id in (Input.get_connected_joypads() if fake == null else fake):
 		d.append("pad%d" % id)
 	return d
 
+## Controller lost: roster[i].lost remembers it and the player becomes a bot. The same controller, or one that
+## has just appeared (a pad may come back under another number), takes the car back.
+func _check_pads() -> void:
+	var now := {}
+	for d in devices(): now[d] = true
+	for r in roster:
+		if standin and r.dev != "bot" and not now.has(r.dev):
+			r["lost"] = r.dev
+			r.dev = "bot"
+	for r in roster:
+		if not r.has("lost"): continue
+		var back := ""
+		if now.has(r.lost): back = r.lost
+		else:
+			for d in now:
+				if not pads.has(d) and not pads.is_empty() and not roster.any(func(q): return q.dev == d or q.get("lost", "") == d): back = d
+		if back != "":
+			r.dev = back
+			r.erase("lost")
+	pads = now
+
 func _physics_process(_dt: float) -> void:
+	_check_pads()
 	var fresh := {}
 	for dev in devices():
 		var prev: Dictionary = st.get(dev, {})

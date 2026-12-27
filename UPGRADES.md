@@ -8,6 +8,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 
 ## Done
+- Controller lost: its place in the lobby is freed, in a game a bot drives until it is back (tools/padtest.gd)
 - Menu order: game and track first, then who plays and the cars
 - Speed signs (flames, timer rings, wind), softer turbo, catch-up in proportion to the gap
 - Swaps: blinking rings and a dotted line first, then the cars fly over; sizes survive jumps; winners brake

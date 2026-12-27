@@ -58,8 +58,18 @@ func _ready() -> void:
 	top.layer = 60
 	add_child(top)
 	Painter.make(top, func(ci):
+		_draw_lost(ci)
 		if Opt.on("fps"): Minigame.text(ci, Vector2(1840, 1050), "%d fps" % Engine.get_frames_per_second(), 34, Color("7dffa0")))
 
+
+## A controller went away during a game: say so.
+func _draw_lost(ci: Node2D) -> void:
+	if state != "play" and state != "result": return
+	var k := 0
+	for i in Players.roster.size():
+		if not Players.roster[i].has("lost"): continue
+		Minigame.text(ci, Vector2(960, 1046 - k * 44), "%s: NO CONTROLLER, A BOT IS DRIVING" % Players.NAMES[i], 34, Players.COLORS[i])
+		k += 1
 
 func _go(s: String) -> void:
 	state = s
@@ -103,7 +113,15 @@ func _set_pause(p: bool) -> void:
 func _lobby() -> void:
 	if t < 0.2: return
 	var solo := pending == "practice"
-	for dev in Players.devices():
+	var here := Players.devices()
+	var gone := joined.filter(func(j): return not here.has(j.dev))
+	if not gone.is_empty():   # controller switched off: free the place, but remember the car
+		for j in gone: _leave(j)
+		Sfx.play("splat", -8)
+		if joined.is_empty():
+			_leave_lobby()
+			return
+	for dev in here:
 		var s := Players.get_state(dev)
 		var me = null
 		for j in joined:
@@ -119,7 +137,7 @@ func _lobby() -> void:
 				Sfx.play("splat", -8)
 				_leave_lobby()
 				return
-			else: joined.erase(me)
+			else: _leave(me)
 			Sfx.play("splat", -8)
 		elif s.action_just:
 			me.ready = not me.ready
@@ -146,8 +164,19 @@ func _lobby() -> void:
 		Sfx.play("go")
 		_choose(pending)
 
+var left := {}   # device: what its player had picked before leaving
+
+func _leave(j: Dictionary) -> void:
+	joined.erase(j)
+	left[j.dev] = j
+
 func _join(dev: String) -> void:
-	joined.append({"dev": dev, "classic": false, "charm": false, "ready": false, "row": 0, "model": 0, "hat": 0, "color": _free_color(joined.size(), 1)})
+	var j := {"dev": dev, "classic": false, "charm": false, "model": 0, "hat": 0, "color": joined.size()}
+	if left.has(dev): j = left[dev]
+	j.ready = false
+	j.row = 0
+	j.color = _free_color(int(j.color), 1)
+	joined.append(j)
 	total = maxi(total, joined.size())
 
 ## From the menu: whoever picked the game is in, the others join (or are still in from the last game).
@@ -310,6 +339,7 @@ func _launch(id: String, o: Dictionary) -> void:
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	game.finished.connect(_on_finished)
 	add_child(game)
+	Players.standin = not o.has("trial")
 	_go("play")
 
 func _on_finished(r: Array) -> void:
@@ -327,6 +357,7 @@ func _on_finished(r: Array) -> void:
 			ranking.sort_custom(func(a, b): return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else r.find(a) < r.find(b))
 	if gp and mix_pos < mix.size() - 1: _offer()
 	if (mix_pos < 0 or mix_pos == mix.size() - 1) and not Players.is_bot(ranking[0]): Opt.add_win(Players.NAMES[ranking[0]])
+	Players.standin = mix_pos >= 0 and mix_pos < mix.size() - 1
 	_drop_game.call_deferred()
 	Sfx.play("win")
 	Sfx.play_music("menu")
@@ -360,6 +391,7 @@ func _next() -> void:
 	else: _to_menu()
 
 func _to_menu() -> void:
+	Players.standin = false
 	_everybody()
 	_drop_game()
 	Sfx.play_music("menu")
