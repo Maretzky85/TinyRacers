@@ -20,6 +20,8 @@ func _ready() -> void:
 			k += 1
 	if args.has("clumsy"): Players.roster[3]["clumsy"] = float(args.clumsy)
 	if args.has("charm"): Players.roster[int(args.charm)]["charm"] = true
+	if args.has("princess"):
+		for k in ["charm", "princess"]: Players.roster[int(args.princess)][k] = true
 	if args.has("idle"): Players.roster[0].dev = "kb1"   # a human who never touches the keys
 	Engine.time_scale = float(args.get("speed", "1"))
 	# time_scale alone stretches dt; raising the tick rate too keeps every step at a true 1/60 s

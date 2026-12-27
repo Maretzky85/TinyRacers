@@ -44,6 +44,7 @@ var rounds := 3
 var teams := false
 var team_wins := [0, 0]
 var arena := "cake"
+var saved := {}               # princesses who have used their wings this round
 var bag: Array = []           # arenas still to come
 var turn := 0.0               # vinyl: angle and speed of the record
 var spin := 0.0
@@ -108,6 +109,7 @@ func _start_round() -> void:
 	step_i = 0
 	last_beep = -1
 	fallen.clear()
+	saved.clear()
 	balls.clear()
 	if bag.is_empty():
 		bag = ARENAS.keys()
@@ -351,7 +353,7 @@ func _power(i: int) -> float:
 
 ## Lucky Charm (lobby): harder to push around.
 func _sturdy(i: int) -> float:
-	return 1.4 if Players.roster[i].get("charm", false) else 1.0
+	return 2.2 if Players.princess(i) else 1.4 if Players.roster[i].get("charm", false) else 1.0
 
 func _bump(a: int, b: int, dt: float) -> void:
 	var key := a * 10 + b
@@ -399,8 +401,28 @@ func _bump(a: int, b: int, dt: float) -> void:
 	if hard > 560.0:
 		pops.append({"pos": mid + Vector2(0, -50), "s": ["BONK!", "WHAM!", "POW!", "BOOF!"].pick_random(), "t": 0.0, "c": Color("ffe45e")})
 
+## Princess: she cannot drive over the edge herself, and the first time somebody pushes her off she flies back.
+func _keep(i: int) -> void:
+	var car: Car = ps[i].car
+	var off := car.position - C
+	if off.length() <= radius - 14.0: return
+	if (ps[i].kb as Vector2).length() < 190.0:
+		var nn := off.normalized()
+		car.position = C + nn * (radius - 14.0)
+		car.vel -= nn * maxf(0.0, car.vel.dot(nn))
+	elif off.length() > radius + 8.0 and not saved.has(i):
+		saved[i] = true
+		for k in 26: _puff(car.position.lerp(C, k / 26.0), Vector2.from_angle(randf() * TAU) * 60, 10, Color("ffb3dd"), 0.8)
+		car.position = C + off.normalized() * radius * 0.35
+		car.vel = Vector2.ZERO
+		ps[i].kb = Vector2.ZERO
+		Sfx.play("boost", -6, 1.7)
+		pops.append({"pos": car.position + Vector2(0, -60), "s": "WINGS!", "t": 0.0, "c": Color("ff9cd2")})
+
 func _check_falls() -> void:
 	var out: Array = []
+	for i in n:
+		if Players.princess(i) and ps[i].st == "on" and radius > 100.0: _keep(i)
 	for i in n:
 		if ps[i].st == "on" and ps[i].car.position.distance_to(C) > radius + 8.0: out.append(i)
 	out.sort_custom(func(a, b): return ps[a].car.position.distance_to(C) > ps[b].car.position.distance_to(C))
@@ -735,6 +757,8 @@ func _draw_top(ci: Node2D) -> void:
 		if p.st == "ghost": _draw_ghost(ci, i, p)
 		if state == "count" and p.st == "on":
 			text(ci, p.car.position + Vector2(0, -74), Players.NAMES[i] + (" (BOT)" if Players.is_bot(i) else ""), 34, Players.COLORS[i])
+	for i in n:
+		if Players.princess(i) and ps[i].st == "on": Players.tiara(ci, ps[i].car.position + Vector2(0, -56))
 	for b in balls:
 		var h := sin(clampf(b.t / 0.7, 0, 1) * PI) * 26.0
 		ci.draw_circle(b.pos + Vector2(4, 12), 18, Color(0, 0, 0, 0.3))

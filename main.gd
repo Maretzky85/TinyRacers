@@ -198,9 +198,10 @@ func _lobby() -> void:
 				1: me.model = posmod(int(me.model) + int(s.nx_just), CarModels.LIST.size())
 				2: me.hat = posmod(int(me.hat) + int(s.nx_just), Hats.LIST.size())
 				3:
-					var mode := posmod((2 if me.classic else int(me.charm)) + int(s.nx_just), 3)
-					me.classic = mode == 2
-					me.charm = mode == 1
+					var mode := posmod((3 if me.classic else 2 if me.princess else int(me.charm)) + int(s.nx_just), 4)
+					me.classic = mode == 3
+					me.princess = mode == 2
+					me.charm = mode == 1 or mode == 2
 				4 when _teamed(): me.team = 1 - int(me.team)
 				4: total = clampi(total + int(s.nx_just), maxi(2, joined.size()), 4)
 			Sfx.play("bump", -6)
@@ -208,7 +209,7 @@ func _lobby() -> void:
 	if joined.size() > 0 and joined.all(func(j): return j.ready):
 		Players.roster = []
 		var side := _team_list()
-		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "model": j.model, "hat": j.hat, "score": 0})
+		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "princess": j.princess, "model": j.model, "hat": j.hat, "score": 0})
 		while not solo and Players.roster.size() < (4 if _teamed() else total): Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size(), "score": 0})
 		for i in Players.roster.size(): Players.roster[i]["team"] = side[i]
 		Sfx.play("go")
@@ -221,7 +222,7 @@ func _leave(j: Dictionary) -> void:
 	left[j.dev] = j
 
 func _join(dev: String) -> void:
-	var j := {"dev": dev, "classic": false, "charm": false, "model": 0, "hat": 0, "color": joined.size(), "team": 0 if joined.filter(func(q): return q.team == 0).size() < 2 else 1}
+	var j := {"dev": dev, "classic": false, "charm": false, "princess": false, "model": 0, "hat": 0, "color": joined.size(), "team": 0 if joined.filter(func(q): return q.team == 0).size() < 2 else 1}
 	if left.has(dev): j = left[dev]
 	j.ready = false
 	j.row = 0
@@ -550,6 +551,7 @@ func _draw_lobby(ci: Node2D) -> void:
 			var j: Dictionary = joined[i]
 			_panel(ci, r, col.darkened(0.65), col, 12 if j.ready else 5)
 			_toy(ci, Vector2(c.x, 438), 2.7, col, -0.25 + 0.06 * sin(t * 4.0 + i), j.model, j.hat)
+			if j.princess: Players.tiara(ci, Vector2(c.x, 385), 1.7)
 			Minigame.text(ci, Vector2(c.x, 520), Players.dev_name(j.dev), 30, Color("c9d4ff"))
 			var w := int(Opt.wins.get(Players.NAMES[i], 0))
 			if w > 0 and Opt.on("records"):   # little cup
@@ -558,13 +560,13 @@ func _draw_lobby(ci: Node2D) -> void:
 				ci.draw_rect(Rect2(cup + Vector2(-3, 4), Vector2(6, 9)), Color("c98f12"))
 				ci.draw_rect(Rect2(cup + Vector2(-10, 12), Vector2(20, 5)), Color("c98f12"))
 				Minigame.text(ci, cup + Vector2(38, 0), str(w), 32, Color("ffe66b"))
-			var rows := [Players.NAMES[i], CarModels.LIST[j.model][1] + ("  (%s)" % CarModels.FEEL[CarModels.LIST[j.model][0]][5] if Opt.on("handling") and int(j.row) == 1 else ""), Hats.LIST[j.hat] if Opt.on("hats") else "(hats are off)", "PRO: steer + gas" if j.classic else ("LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
+			var rows := [Players.NAMES[i], CarModels.LIST[j.model][1] + ("  (%s)" % CarModels.FEEL[CarModels.LIST[j.model][0]][5] if Opt.on("handling") and int(j.row) == 1 else ""), Hats.LIST[j.hat] if Opt.on("hats") else "(hats are off)", "PRO: steer + gas" if j.classic else ("PRINCESS: super easy" if j.princess else "LUCKY CHARM" if j.charm else "EASY: point to drive"), "%d BOTS" % (total - joined.size()) if total - joined.size() != 1 else "1 BOT"]
 			if sides: rows[4] = Players.TEAM_NAME[who[i]]
 			for q in 4 if solo else 5:
 				var on: bool = int(j.row) == q and not j.ready
 				var y := 563.0 + q * 43
 				if on: _panel(ci, Rect2(r.position.x + 18, y - 21, r.size.x - 36, 42), Color(1, 1, 1, 0.16), Color.WHITE, 2)
-				Minigame.text(ci, Vector2(c.x, y), "< %s >" % rows[q] if on else rows[q], 29, [col, Color("ffeeb0"), Color("ffc4e0"), Color("7dffa0") if j.charm else Color.WHITE, Players.TEAM_COL[who[i]] if sides else Color("c9d4ff")][q])
+				Minigame.text(ci, Vector2(c.x, y), "< %s >" % rows[q] if on else rows[q], 29, [col, Color("ffeeb0"), Color("ffc4e0"), Color("ff9cd2") if j.princess else Color("7dffa0") if j.charm else Color.WHITE, Players.TEAM_COL[who[i]] if sides else Color("c9d4ff")][q])
 			Minigame.text(ci, Vector2(c.x, 782), "READY!" if j.ready else "press again when ready", 46 if j.ready else 26, Color("7dffa0") if j.ready else Color.WHITE)
 		elif i < total or sides:
 			_panel(ci, r, Color(1, 1, 1, 0.05), col.darkened(0.3), 4)

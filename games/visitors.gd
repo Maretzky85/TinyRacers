@@ -52,7 +52,7 @@ func _ufo(dt: float, c: Car) -> void:
 		var got := false
 		for i in race.n:
 			if not _can(i) or race.cars[i].position.distance_to(p) > BEAM: continue
-			if race.bubble[i]:
+			if race.bubble[i] or Players.princess(i):
 				race._hit(i, 0.1)   # only pops the bubble
 				continue
 			got = true

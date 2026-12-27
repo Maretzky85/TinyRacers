@@ -7,6 +7,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 
 ## Done
+- Driving style PRINCESS: never falls, spins or loses a heart in Racers; wings in Sumo, aimed shots in Football
 - BIG: Balloon battle: needle in front, three balloons behind; nobody is ever out
 - Football presents: magnet, big boot, giant, closed goal, frozen ball, tornado (setup screen: PRESENTS)
 - Rematch from the result screen: again, change the rules first, or menu

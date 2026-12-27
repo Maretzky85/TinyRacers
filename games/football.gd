@@ -462,6 +462,10 @@ func _move_ball(dt: float) -> void:
 		var rel := (c.vel - bv).dot(nn)
 		if rel <= 0.0: continue
 		var kick := rel * 1.45 * float(b[1]) * (1.35 if dash[i] > 0.0 else 1.0) * (1.6 if _has(i, "boot") else 1.0) + 40.0
+		if Players.princess(i):   # her shots know the way
+			var aim := (_own_goal(1 - _team(i)) if teams else _easiest(i, ball)) - ball
+			nn = nn.slerp(aim.normalized(), 0.55).normalized() if absf(nn.angle_to(aim)) < 2.6 else nn
+			kick *= 1.25
 		bv = (bv + nn * kick).limit_length(1650.0 if _has(i, "boot") else 1250.0)
 		c.vel -= nn * rel * (0.55 if kind == "bowling" else 0.25)
 		touched.erase(i)
@@ -649,6 +653,7 @@ func _draw_ball(ci: Node2D) -> void:
 		var f := clampf(1.0 - p.t / p.life, 0.0, 1.0)
 		ci.draw_circle(p.pos, p.r * f, Color(p.col, f))
 	for i in n:
+		if Players.princess(i): Players.tiara(ci, cars[i].position + Vector2(0, -52.0 * size[i]))
 		if state == "count" or not Players.is_bot(i) and clock < 6.0: Minigame.text(ci, cars[i].position + Vector2(0, 66), Players.NAMES[i], 26, Players.COLORS[i])
 
 ## Turns a point on the ball by how far it has rolled.

@@ -152,7 +152,7 @@ func _cars(dt: float) -> void:
 		p.dash = maxf(0.0, p.dash - dt)
 		if p.b.is_empty():
 			p.refill += dt
-			if p.refill >= REFILL:
+			if p.refill >= REFILL * (0.4 if Players.princess(i) else 1.0):
 				_fill(p)
 				Sfx.play("pick", -4)
 		var inp: Dictionary = _bot(i, p, dt) if Players.is_bot(i) else Players.drive_input(i, c.heading)
@@ -201,11 +201,11 @@ func _needles() -> void:
 			var q: Dictionary = ps[j]
 			if _mates(i, j) or q.safe > 0.0: continue
 			for b in q.b:
-				if tip.distance_to(b.pos) > BALLOON_R + 9.0: continue
+				if tip.distance_to(b.pos) > BALLOON_R + (20.0 if Players.princess(i) else 9.0): continue
 				var worth := 2 if _leads(j) else 1
 				ps[i].pts += worth
 				q.b.erase(b)
-				q.safe = SAFE * (1.7 if Players.roster[j].get("charm", false) else 1.0)
+				q.safe = SAFE * (2.6 if Players.princess(j) else 1.7 if Players.roster[j].get("charm", false) else 1.0)
 				_bang(b.pos, Players.COLORS[j], "+%d" % worth, i)
 				if q.b.is_empty(): pops.append({"pos": q.car.position + Vector2(0, 70), "s": "ALL GONE!", "t": 0.0, "c": Players.COLORS[j], "size": 44})
 				break
@@ -337,6 +337,7 @@ func _draw_over(ci: Node2D) -> void:
 		if p.b.is_empty():   # the pump is running
 			ci.draw_arc(c.position, 62.0, -PI * 0.5, -PI * 0.5 + TAU * p.refill / REFILL, 32, Color.WHITE, 9.0)
 			ci.draw_arc(c.position, 62.0, -PI * 0.5, -PI * 0.5 + TAU * p.refill / REFILL, 32, Players.COLORS[i], 5.0)
+		if Players.princess(i): Players.tiara(ci, c.position + Vector2(0, -100.0 if _leads(i) else -62.0))
 		if _leads(i) and state != "count":
 			var q := c.position + Vector2(0, -66.0 - 5.0 * absf(sin(clock * 5.0)))
 			ci.draw_colored_polygon(PackedVector2Array([q + Vector2(-20, 11), q + Vector2(-23, -11), q + Vector2(-10, -1), q + Vector2(0, -17), q + Vector2(10, -1), q + Vector2(23, -11), q + Vector2(20, 11)]), Color("ffb300"))

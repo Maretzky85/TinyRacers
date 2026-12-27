@@ -118,6 +118,20 @@ func get_state(dev: String) -> Dictionary:
 func team(i: int) -> int:
 	return int(roster[i].get("team", [0, 1, 1, 0][i % 4]))
 
+## The easiest way to play (lobby: driving style). Always comes with the Lucky Charm.
+func princess(i: int) -> bool:
+	return roster[i].get("princess", false)
+
+## Small golden crown with pink stones that floats over the car.
+func tiara(ci: CanvasItem, p: Vector2, s := 1.0) -> void:
+	p.y += 3.0 * sin(Time.get_ticks_msec() / 260.0)
+	var pts := PackedVector2Array([Vector2(-19, 9), Vector2(-22, -8), Vector2(-10, 0), Vector2(0, -16), Vector2(10, 0), Vector2(22, -8), Vector2(19, 9)])
+	for k in pts.size(): pts[k] = p + pts[k] * s
+	ci.draw_colored_polygon(pts, Color("ffd23c"))
+	pts.append(pts[0])
+	ci.draw_polyline(pts, Color("a86a00"), 2.5 * s)
+	for q in [Vector2(-22, -9), Vector2(0, -17), Vector2(22, -9), Vector2(0, 2)]: ci.draw_circle(p + q * s, 4.2 * s, Color("ff5fb0"))
+
 func is_bot(i: int) -> bool:
 	return roster[i].dev == "bot"
 

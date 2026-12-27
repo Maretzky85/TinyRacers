@@ -71,7 +71,7 @@ func _ready() -> void:
 		var pos: Vector2 = SPAWNS[i % 4]
 		car.setup(i, pos, (ARENA.get_center() - pos).angle())
 		car.scale = Vector2.ONE * CAR_SCALE
-		ps.append({"car": car, "kb": Vector2.ZERO, "cd": 0.0, "dash": 0.0, "lives": LIVES, "out_at": INF, "held": 0.0,
+		ps.append({"car": car, "kb": Vector2.ZERO, "cd": 0.0, "dash": 0.0, "lives": LIVES + 2 * int(Players.princess(i)), "out_at": INF, "held": 0.0,
 			"hop": 0.0, "safe": 0.0, "think": 0.0, "goal": Vector2.RIGHT, "want": false, "per": pers[i % 4]})
 	Sfx.play_music("race")
 
@@ -555,7 +555,7 @@ func _draw_hud(ci: Node2D) -> void:
 		_box(ci, Rect2(o, Vector2(400, 104)).grow_individual(0, 0, -20, 0), bg, 22, 7, Players.COLORS[i].darkened(0.55 if p.lives <= 0 else 0.0))
 		text(ci, o + Vector2(105, 52), Players.NAMES[i], 42, Players.COLORS[i].lightened(0.1))
 		if p.lives > 0:
-			for h in LIVES: _heart(ci, o + Vector2(228 + h * 54, 54), 21, Players.COLORS[i].lightened(0.1) if h < p.lives else Color("3a3646"))
+			for h in LIVES + 2 * int(Players.princess(i)): _heart(ci, o + (Vector2(228 + h * 54, 54) if not Players.princess(i) else Vector2(212 + h * 34, 54)), 21 if not Players.princess(i) else 15, Players.COLORS[i].lightened(0.1) if h < p.lives else Color("3a3646"))
 		else: text(ci, o + Vector2(280, 52), "OUT", 46, Color("a8a4b4"))
 	_box(ci, Rect2(810, 8, 280, 116), Color(0.08, 0.07, 0.12, 0.9), 22)
 	text(ci, Vector2(950, 64), str(ceili(left)), 92, Color("ff7a5e") if left < 10.0 else Color.WHITE)
