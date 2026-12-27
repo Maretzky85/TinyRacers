@@ -2,7 +2,7 @@ extends Node
 ## Menu (game and track, any device) -> setup (rules of this game) -> lobby (who plays, cars) -> game -> results -> menu.
 const GAMES = {
 	"racers": ["TINY RACERS", "Keep up with the pack"],
-	"football": ["CAR FOOTBALL", "Two against two, one big ball"],
+	"football": ["CAR FOOTBALL", "2 against 2 or all for all"],
 	"sumo": ["SUMO BUMPERS", "Knock everyone off the arena"],
 	"balloons": ["BALLOON BATTLE", "Pop theirs, guard yours"],
 	"bombtag": ["BOMB TAG", "Don't be holding it"]}
