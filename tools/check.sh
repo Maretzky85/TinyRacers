@@ -18,7 +18,7 @@ tools/updater.sh > "$D/updater.txt" 2>&1 &
 wait
 bad=0
 for f in "$D"/*.txt; do
-  if ! grep -qE 'FINISHED|MIX DONE|PADTEST OK|AGAINTEST OK|updater ok' "$f" || grep -qE 'SCRIPT ERROR|ERROR: .*(triangul|polygon)' "$f"; then
+  if ! grep -qE 'FINISHED|MIX DONE|PADTEST OK|AGAINTEST OK|updater ok' "$f" || grep -qE 'SCRIPT ERROR|updater FAILED|ERROR: .*(triangul|polygon)' "$f"; then
     bad=1; echo "--- $(basename "$f")"; grep -E 'ERROR|TIMEOUT|WRONG|FAIL|at:' "$f" | sort | uniq -c | head -8
   fi
 done

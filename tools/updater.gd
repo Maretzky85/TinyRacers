@@ -41,6 +41,7 @@ func release(version: String, name := "game.bin", o := {}) -> void:
 
 ## A game that has just been started.
 func fresh(can := true) -> void:
+	up.state = ""          # as if somebody pulled the plug: nothing is installed on the way out
 	up.queue_free()
 	await up.tree_exited
 	put(game, "old game".to_utf8_buffer())
@@ -166,6 +167,27 @@ func _ready() -> void:
 	up.ran = 10.0
 	await wait(0.2)
 	check(not FileAccess.file_exists(game + ".old"), "the old one goes when the new one runs")
+	# quitting installs it, but only what is whole and was asked for
+	await fresh()
+	await until(func(): return up.state == "offer", "offer")
+	up._exit_tree()
+	check(text(game) == "old game", "quit without a yes: nothing changes")
+	await up.start()
+	up._exit_tree()
+	check(FileAccess.get_file_as_bytes(game) == body and text(game + ".old") == "old game" and FileAccess.get_unix_permissions(game) == 493, "quit with a fetched one: it is in place")
+	up._exit_tree()
+	check(FileAccess.get_file_as_bytes(game) == body, "and only once")
+	await fresh()
+	await until(func(): return up.state == "offer", "offer")
+	await up.start()
+	DirAccess.remove_absolute(game + ".old")
+	DirAccess.make_dir_absolute(game + ".old")
+	put(game + ".old/x", body)
+	up._exit_tree()
+	check(text(game) == "old game" and FileAccess.file_exists(game + ".new"), "it cannot be put in place: the old one stays, the new one waits")
+	DirAccess.remove_absolute(game + ".old/x")
+	DirAccess.remove_absolute(game + ".old")
+	DirAccess.remove_absolute(game + ".new")
 	# it does not start: the old one comes back
 	await fresh()
 	await until(func(): return up.state == "offer", "offer")
@@ -194,6 +216,11 @@ func _ready() -> void:
 	check(m._update_page()[2][0][0] == "OPEN THE DOWNLOAD PAGE", "by hand")
 	up.start()
 	check(up.state == "offer", "and never tries to")
+	# the last word has tools/updater.sh: this program really quits now
+	await fresh()
+	await until(func(): return up.state == "offer", "offer")
+	await up.start()
+	check(up.state == "ready" and text(game) == "old game", "ready to quit")
 	print("updater ok" if fails == 0 else "updater FAILED: %d" % fails)
 	print("all done")
 	get_tree().quit()

@@ -325,7 +325,7 @@ func _update_page() -> Array:
 	var site := ["OPEN THE DOWNLOAD PAGE", func(): OS.shell_open(Updater.site)]
 	var have := "You have %s. Your tracks, wins and settings stay." % Updater.mine()
 	match u.state:
-		"ready": return ["RESTART TO UPDATE?", ["Version %s is here. The game closes and comes back as the new one." % u.news.version, have], [["RESTART NOW", u.restart], ["LATER", Callable()]]]
+		"ready": return ["RESTART TO UPDATE?", ["Version %s is here. It is also installed when you quit the game." % u.news.version, have], [["RESTART NOW", u.restart], ["WHEN I QUIT", Callable()]]]
 		"failed": return ["THE UPDATE FAILED", ["This version still works.", "No internet, or no room on the disk?"], [["TRY AGAIN", u.start] if u.can_swap() else site, site, ["NOT NOW", Callable()]]]
 	if u.can_swap(): return ["VERSION %s IS OUT" % u.news.get("version", ""), [have, "It is fetched while you play."], [["UPDATE  (%d MB)" % u.megabytes(), u.start], ["NOT NOW", u.not_now]]]
 	return ["VERSION %s IS OUT" % u.news.get("version", ""), [have, "This copy cannot replace itself: fetch the new one from the download page."], [site, ["NOT NOW", u.not_now]]]

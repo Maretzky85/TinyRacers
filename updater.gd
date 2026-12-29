@@ -168,6 +168,10 @@ func swap() -> bool:
 	DirAccess.rename_absolute(old, target)
 	return false
 
+## The game ends and a fetched version waits: the player said yes to it, so the next start is the new one. If it does not work, the button is there again next time.
+## Steam's own "exit game" may end us without this.
+func _exit_tree() -> void: swap()
+
 ## Tests put their own here.
 var launch := func(f: String) -> bool: return OS.create_process(f, []) > 0
 var quit := func(): get_tree().quit()
