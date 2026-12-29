@@ -26,7 +26,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 - Fast table: scenery is painted once into textures (games/tiles.gd); measure with tools/demo.gd perf=1
 - Barrier in front of shortcuts for the leader; smoother catch-up help
 - BIG: Practice alone with lap times and your own ghost
-- Crazy rounds: ice, huge, tiny, moon jumps, rockets, turbo
+- Crazy rounds: ice, huge, tiny, rockets, turbo (moon jumps are gone: Maro found them annoying)
 - Shortcuts: narrow trails, closed to the leader
 - BIG: car football, 2 v 2, four kinds of ball
 - UFO and police events, both after the leader

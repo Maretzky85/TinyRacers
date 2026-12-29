@@ -16,7 +16,7 @@ var gate_told := false
 var size: Array[float] = []     # eased size of each car: giant, tiny rounds
 var on_cut: Array[int] = []     # which shortcut a car is on, -1 = none
 var bot_cut: Array[int] = []    # the one a bot has decided to take
-const RULES = {"ice": "THE ROAD IS ICE!", "giant": "EVERYBODY IS HUGE!", "moon": "MOON JUMPS!", "rockets": "ROCKETS FOR EVERYONE!", "turbo": "TURBO ROUND!", "tiny": "TINY TINY RACERS!"}
+const RULES = {"ice": "THE ROAD IS ICE!", "giant": "EVERYBODY IS HUGE!", "rockets": "ROCKETS FOR EVERYONE!", "turbo": "TURBO ROUND!", "tiny": "TINY TINY RACERS!"}
 var rule := ""                  # this round's silly rule
 const Trial = preload("res://games/trial.gd")
 var trial = null                # practice mode, see trial.gd
@@ -845,11 +845,6 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	match rule:
 		"ice": gr *= 0.3
 		"turbo": sp *= 1.25
-		"moon":   # hop, hop, hop
-			if valt[i] <= 0.0 and c.vel.length() > 260.0 and fmod(clock + i * 0.4, 2.2) < dt and not deck and on_cut[i] < 0 and _start_ok(prog[i]):
-				valt[i] = 330.0
-				alt[i] = 1.0
-				Sfx.play("pop", -12, 0.8)
 		"rockets":
 			if item[i] == "" and fmod(st_t + i * 0.7, 3.2) < dt: item[i] = "rocket"
 	star_t[i] = maxf(0.0, star_t[i] - dt)
@@ -1008,7 +1003,7 @@ func _fly(i: int, dt: float) -> void:
 	stats[i].air += dt
 	c.immune_t = maxf(c.immune_t, 0.05)
 	c.rotation = c.heading
-	valt[i] -= GRAVITY * (0.45 if rule == "moon" else 1.0) * dt
+	valt[i] -= GRAVITY * dt
 	alt[i] += valt[i] * dt
 	if alt[i] <= 0.0:
 		alt[i] = 0.0
