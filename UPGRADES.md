@@ -7,6 +7,7 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 
 ## Done
+- Updater, `updater.gd` (as in Final Invoice): reads latest.json of the site, asks in the menu only, fetches while you play, swaps its own file and restarts. Finished builds only; EXTRAS: NEW VERSIONS. Test: tools/updater.sh. Never rename the files or latest.json on the site without changing `Updater.read()`: every version out there depends on them.
 - CONTROLLERS screen: every pad has its own buttons, saved per controller (controllers.gd, Players.keys)
 - Only the first player works the menus; the next one if that controller is off
 - Driving style PRINCESS: flies over holes and steers easily in Racers; wings once per match in Sumo, aimed shots in Football

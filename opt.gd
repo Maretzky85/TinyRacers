@@ -29,6 +29,7 @@ const DEFS = [   # id, label, what it does, on by default
 	["flash", "ENLARGER FLASH", "Darkroom: everybody is blinded for a second", true],
 	["tiles", "FAST TABLE", "Paints the table once instead of every frame", true],
 	["light", "LIGHTER GRAPHICS", "If it stutters: rougher edges, no night, less rain", false],
+	["updates", "NEW VERSIONS", "Asks sikoramarek.com whether there is a newer version, only in the menu", true],
 	["fps", "FRAME COUNTER", "Shows frames per second", false],
 ]
 var values := {}
@@ -55,6 +56,7 @@ const SETUP = {
 }
 var setup := {}            # "game.question": number of the answer
 var pads := {}             # controller: its buttons, see Players.KEYS
+var no_update := ""        # the version the players said NOT NOW to
 var wins := {}             # colour name: matches won by a human
 
 func _ready() -> void:
@@ -67,6 +69,7 @@ func _ready() -> void:
 	var c := ConfigFile.new()
 	if save and c.load(PATH) == OK:
 		for d in DEFS: values[d[0]] = bool(c.get_value("extras", d[0], d[3]))
+		no_update = str(c.get_value("update", "not_now", ""))
 		if c.has_section("pads"):
 			for k in c.get_section_keys("pads"):
 				var m = c.get_value("pads", k)
@@ -135,4 +138,5 @@ func _write() -> void:
 	for k in volume: c.set_value("volume", k, volume[k])
 	for k in setup: c.set_value("setup", k, setup[k])
 	for k in pads: c.set_value("pads", k, pads[k])
+	if no_update != "": c.set_value("update", "not_now", no_update)
 	c.save(PATH)

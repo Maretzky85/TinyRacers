@@ -56,6 +56,7 @@ func _ready() -> void:
 	entries.append("extras")
 	entries.append("pads")
 	entries.append("quit")
+	add_child(Updater.new())
 	Sfx.play_music("menu")
 	var top := CanvasLayer.new()
 	top.layer = 60
@@ -86,6 +87,7 @@ func _physics_process(dt: float) -> void:
 		"menu": _menu()
 		"setup": _setup()
 		"extras": _extras()
+		"update": _update()
 		"pads":
 			if controllers.step(dt, _menu_devs()): _go("menu")
 		"build": pass   # games/builder.gd runs itself
@@ -124,7 +126,7 @@ func _menu_devs() -> Array:
 	var here := Players.devices()
 	for j in joined:
 		if here.has(j.dev): return [j.dev]
-	if state in ["setup", "pads"] and here.has(chooser): return [chooser]
+	if state in ["setup", "pads", "update"] and here.has(chooser): return [chooser]
 	return here
 
 func _menu_just(what: String) -> bool:
@@ -291,8 +293,71 @@ func _colors() -> void:
 		k += 1
 	Players.set_colors(picks)
 
+## The menu line follows updater.gd. The question comes by itself once per version, only in the menu, and only
+## when nobody is choosing something there.
+var calm := 0.0
+var update_sel := 0
+
+func _follow_update() -> void:
+	var there := entries.has("update")
+	if Updater.me.shows() != there:
+		var id: String = entries[sel]
+		if there: entries.erase("update")
+		else: entries.insert(entries.size() - 1, "update")
+		sel = maxi(0, entries.find(id))
+	var busy := Players.devices().any(func(d):
+		var s := Players.get_state(d)
+		return s.nx != 0 or s.ny != 0 or s.action or s.back or s.start)
+	calm = 0.0 if busy else calm + get_physics_process_delta_time()
+	if calm > 1.0 and Updater.me.asks(): _open_update()
+
+func _open_update() -> void:
+	Updater.me.asked = true
+	update_sel = 0
+	calm = 0.0
+	_go("update")
+
+## [title, lines, [[button, what it does]]]; the last button is also what B does.
+func _update_page() -> Array:
+	var u := Updater.me
+	var site := ["OPEN THE DOWNLOAD PAGE", func(): OS.shell_open(Updater.site)]
+	var have := "You have %s. Your tracks, wins and settings stay." % Updater.mine()
+	match u.state:
+		"ready": return ["RESTART TO UPDATE?", ["Version %s is here. The game closes and comes back as the new one." % u.news.version, have], [["RESTART NOW", u.restart], ["LATER", Callable()]]]
+		"failed": return ["THE UPDATE FAILED", ["This version still works.", "No internet, or no room on the disk?"], [["TRY AGAIN", u.start] if u.can_swap() else site, site, ["NOT NOW", Callable()]]]
+	if u.can_swap(): return ["VERSION %s IS OUT" % u.news.get("version", ""), [have, "It is fetched while you play."], [["UPDATE  (%d MB)" % u.megabytes(), u.start], ["NOT NOW", u.not_now]]]
+	return ["VERSION %s IS OUT" % u.news.get("version", ""), [have, "This copy cannot replace itself: fetch the new one from the download page."], [site, ["NOT NOW", u.not_now]]]
+
+func _update() -> void:
+	if t < 0.6: return   # a button meant for the menu is no answer
+	var b: Array = _update_page()[2]
+	for dev in _menu_devs():
+		var s := Players.get_state(dev)
+		if s.ny_just != 0:
+			update_sel = posmod(update_sel + int(s.ny_just), b.size())
+			Sfx.play("bump", -8)
+		if s.action_just or s.back_just:
+			Sfx.play("pick")
+			var what: Callable = b[update_sel if s.action_just else b.size() - 1][1]
+			_go("menu")
+			if what.is_valid(): what.call()
+			return
+
+func _draw_update(ci: Node2D) -> void:
+	_backdrop(ci)
+	var p := _update_page()
+	Minigame.text(ci, Vector2(960, 200), p[0], 100, Color("ffe66b"))
+	for k in p[1].size(): Minigame.text(ci, Vector2(960, 340 + k * 64), p[1][k], 42)
+	for k in p[2].size():
+		var on: bool = k == update_sel
+		var r := Rect2(460 - (20 if on else 0), 520 + k * 130, 1000 + (40 if on else 0), 110)
+		_panel(ci, r, Color("ff5fa2") if on else Color(1, 1, 1, 0.07), Color.WHITE if on else Color(1, 1, 1, 0.15), 5 if on else 2)
+		Minigame.text(ci, r.get_center(), p[2][k][0], 48)
+	Minigame.text(ci, Vector2(960, 1000), "Up/Down: choose      A / Enter: OK      B / Backspace: %s" % str(p[2][-1][0]).to_lower(), 32, Color("c9d4ff"))
+
 func _menu() -> void:
-	if t < 0.2: return
+	_follow_update()
+	if t < 0.2 or state != "menu": return
 	for dev in _menu_devs():
 		var s := Players.get_state(dev)
 		if s.ny_just != 0:
@@ -321,6 +386,8 @@ func _menu() -> void:
 			match entries[sel]:
 				"quit": get_tree().quit()
 				"extras": _go("extras")
+				"update":
+					if Updater.me.state != "loading": _open_update()
 				"pads":
 					controllers = Controllers.new()
 					_go("pads")
@@ -534,6 +601,7 @@ func _draw_ui(ci: Node2D) -> void:
 		"lobby": _draw_lobby(ci)
 		"menu": _draw_menu(ci)
 		"extras": _draw_extras(ci)
+		"update": _draw_update(ci)
 		"setup": _draw_setup(ci)
 		"pads":
 			_backdrop(ci)
@@ -623,6 +691,10 @@ func _entry_text(id: String) -> Array:
 			ttl = "MINIGAME MIX"
 			sub = "< %d games >  last one counts double" % MIXES[mix_sel]
 		"quit": ttl = "QUIT"
+		"update":
+			var u := Updater.me
+			ttl = {"loading": "UPDATE: %d%%" % u.percent(), "ready": "RESTART TO UPDATE", "failed": "UPDATE FAILED"}.get(u.state, "UPDATE")
+			sub = "It is fetched while you play" if u.state == "loading" else "Choose for more" if u.state == "failed" else "Version %s is %s" % [u.news.get("version", ""), "here" if u.state == "ready" else "out"]
 		"gp":
 			ttl = "GRAND PRIX"
 			sub = "< %d races >  the last one picks the next track" % GPS[gp_sel]

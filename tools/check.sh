@@ -14,11 +14,12 @@ timeout 60 godot --headless --path . res://tools/mixtest.tscn > "$D/mix.txt" 2>&
 timeout 60 godot --headless --path . res://tools/mixtest.tscn -- gp > "$D/gp.txt" 2>&1 &
 timeout 60 godot --headless --path . res://tools/padtest.tscn > "$D/pads.txt" 2>&1 &
 timeout 60 godot --headless --path . res://tools/againtest.tscn > "$D/again.txt" 2>&1 &
+tools/updater.sh > "$D/updater.txt" 2>&1 &
 wait
 bad=0
 for f in "$D"/*.txt; do
-  if ! grep -qE 'FINISHED|MIX DONE|PADTEST OK|AGAINTEST OK' "$f" || grep -qE 'SCRIPT ERROR|ERROR: .*(triangul|polygon)' "$f"; then
-    bad=1; echo "--- $(basename "$f")"; grep -E 'ERROR|TIMEOUT|WRONG|at:' "$f" | sort | uniq -c | head -8
+  if ! grep -qE 'FINISHED|MIX DONE|PADTEST OK|AGAINTEST OK|updater ok' "$f" || grep -qE 'SCRIPT ERROR|ERROR: .*(triangul|polygon)' "$f"; then
+    bad=1; echo "--- $(basename "$f")"; grep -E 'ERROR|TIMEOUT|WRONG|FAIL|at:' "$f" | sort | uniq -c | head -8
   fi
 done
 echo "$(ls "$D"/*.txt | wc -l) runs"; [ $bad = 0 ] && echo OK || echo FAILED
