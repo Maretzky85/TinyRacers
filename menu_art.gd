@@ -19,8 +19,7 @@ var games := {}                         # id: a game that never runs, only for i
 var shots := {}                         # name: SubViewport
 var order: Array = []                   # track pictures, oldest first
 var lift := {}                          # id: 0..1, how far the photo is picked up
-var wish := ""                          # the track picture to make next
-var wish_t := 0.0
+var wish := {}                          # track pictures to make: {name: [seconds on the screen, frame it was last asked for]}
 var job := -1                           # a track is being worked out beside the game (up to half a second)
 var job_id := ""
 var job_out: Array = []
@@ -75,9 +74,8 @@ func _track_shot(id: String, trk: Dictionary, size: Vector2, mid: Vector2, wide:
 func track(i: int) -> Texture2D:
 	var id: String = "track:" + Tracks.names()[i]
 	if shots.has(id): return shots[id].get_texture()
-	if wish != id:
-		wish = id
-		wish_t = 0.0
+	if not wish.has(id): wish[id] = [0.0, 0]
+	wish[id][1] = Engine.get_process_frames()
 	return null
 
 func _process(dt: float) -> void:
@@ -91,18 +89,22 @@ func _process(dt: float) -> void:
 			shots.erase(old)
 		_track_shot(job_id, job_out[0], BIG, Tracks.TABLE.get_center(), Tracks.TABLE.size.x - 40.0)
 		order.append(job_id)
-	if wish == "" or not real: return
-	wish_t += dt
-	if wish_t < 0.12: return
-	var i := Tracks.names().find(wish.trim_prefix("track:"))
-	if i >= 0 and not shots.has(wish):
+	if not real: return
+	var next := ""
+	for id: String in wish.keys():
+		wish[id][0] += dt
+		if shots.has(id) or Engine.get_process_frames() - wish[id][1] > 3: wish.erase(id)
+		elif next == "" and wish[id][0] > 0.12: next = id
+	if next == "": return
+	var i := Tracks.names().find(next.trim_prefix("track:"))
+	if i >= 0:
 		# From a copy, and not through Tracks.get_track(): its store belongs to the race.
 		var def: Dictionary = Tracks.defs()[i].duplicate(true)
 		var out: Array = []
 		job_out = out
-		job_id = wish
+		job_id = next
 		job = WorkerThreadPool.add_task(func(): out.append(Builder.Features.decorate(Tracks._build(def))))
-	wish = ""
+	wish.erase(next)
 
 # ---------------------------------------------------------------- pieces
 func _draw_table(ci: Node2D) -> void:
@@ -209,12 +211,12 @@ func _paper(ci: Node2D, base: Transform2D, size: Vector2, on: float) -> void:
 	if on > 0.02: _box(ci, r.grow(11.0 * on), Color("ff3f92"), 20)
 	_box(ci, r, Color("fffdf6"), 10)
 
-func _photo(ci: Node2D, id: String, mid: Vector2, k: int, on: bool, t: float) -> void:
+func _photo(ci: Node2D, id: String, mid: Vector2, k: int, on: bool, t: float, size := 1.0) -> void:
 	var up: float = lerpf(lift.get(id, 0.0), 1.0 if on else 0.0, 0.25)
 	lift[id] = up
 	var tilt: float = [-0.035, 0.02, 0.04, 0.03, -0.025, -0.04][k % 6]
-	var base := Transform2D(tilt * (1.0 - up), Vector2.ONE * (0.96 + 0.1 * up), 0.0, mid + Vector2(0, -6.0 * up))
-	_paper(ci, base, Vector2(500, 356), up)
+	var base := Transform2D(tilt * (1.0 - up), Vector2.ONE * (0.96 + 0.1 * up) * size, 0.0, mid + Vector2(0, -6.0 * up))
+	_paper(ci, base, Vector2(500, 356), up if size == 1.0 else 0.0)
 	var pic := Rect2(-234, -162, 468, 270)
 	var clock := t if on else 0.0
 	if id == "mix":
@@ -278,6 +280,9 @@ func draw_menu(ci: Node2D, main: Node) -> void:
 		_box(ci, r, Color("ff3f92") if on else Color("2fae5d") if id == "update" else Color("fffdf6"), 16, 4, Color.WHITE if on else Color("2a2350"))
 		ink(ci, r.get_center(), s, fs, Color.WHITE if on or id == "update" else Color("2a2350"))
 	tape(ci, Vector2(960, 933), main._entry_text(main.entries[main.sel])[1] if main.entries[main.sel] != "quit" else "See you at the next race", 34)
+	var at := place(main.sel, n)   # the button to press, on the corner of what is chosen
+	Hint.draw(ci, Vector2(at[1] + 214, 478 + at[0] * 378) if at[0] < 2 else Vector2(at[1] + 146, 992), main.hint_dev(), "ok", 74 if at[0] < 2 else 58, fmod(main.t, 1.2) > 0.9)
+	ink(ci, Vector2(1868, 1050), "v" + Updater.mine(), 24, Color("5b6a8c"))
 
 const MODES = [["racers", "SINGLE RACE"], ["gp", "GRAND PRIX"], ["practice", "PRACTICE"], ["build", "DRIVE YOUR OWN TRACK"]]
 const ABOUT = {"racers": "One track, everybody at once", "gp": "The last one picks the next track", "practice": "Alone against your own ghost", "build": "You draw the road by driving it"}
@@ -294,8 +299,15 @@ func draw_race(ci: Node2D, main: Node) -> void:
 		ink(ci, r.get_center() + Vector2(0, -24), MODES[k][1], 48, col)
 		ink(ci, r.get_center() + Vector2(0, 36), ABOUT[MODES[k][0]], 30, col)
 	var id: String = MODES[main.race_sel][0]
-	var mid := Vector2(1345, 560)
-	var base := Transform2D(0.012, mid)
+	race_photo(ci, main, id, Vector2(1345, 560), 1.0, true)
+	var own: bool = id == "racers" and Tracks.own_file(main.track_sel - 1) != ""
+	var dev: String = main.hint_dev()
+	if main.ask_remove: Hint.row(ci, Vector2(960, 1005), [["start", "press again to throw this track away"]], dev, 34, true, Color("ff9a9a"))
+	else: Hint.row(ci, Vector2(960, 1005), [["ok", "go"], ["lr", {"gp": "how many", "build": "table"}.get(id, "track")], ["back", "back"]] + ([["start", "remove"]] if own else []), dev, 34)
+
+## The big picture of what is chosen: a track, the cup, or the table for an own road.
+func race_photo(ci: Node2D, main: Node, id: String, mid: Vector2, size: float, arrows: bool) -> void:
+	var base := Transform2D(0.012, Vector2.ONE * size, 0.0, mid)
 	_paper(ci, base, Vector2(950, 730), 0.0)
 	var pic := Rect2(Vector2(-450, -340), BIG)
 	var name: String = ""
@@ -324,7 +336,7 @@ func draw_race(ci: Node2D, main: Node) -> void:
 			for k in main.GPS[main.gp_sel]:
 				var a: float = -PI * 0.5 + (k + 0.5) * TAU / main.GPS[main.gp_sel]
 				_car(ci, base, pic.get_center() + Vector2.from_angle(a + main.t * 0.4) * Vector2(330, 225), a + main.t * 0.4 + PI * 0.5, 2.3, k, main.t, k)
-			Podium._trophy(ci, base * pic.get_center(), 2.0)
+			Podium._trophy(ci, base * pic.get_center(), 2.0 * size)
 			ci.draw_set_transform_matrix(base)
 		"build":
 			var th: String = Builder.THEMES[main.theme_sel]
@@ -339,9 +351,7 @@ func draw_race(ci: Node2D, main: Node) -> void:
 			_car(ci, base, road[-1], (road[-1] - road[-3]).angle(), 2.5, 0, main.t)
 			ci.draw_set_transform_matrix(base)
 	ink(ci, Vector2(0, 300), name, 50 if name.length() < 22 else 38)
-	for s in [-1.0, 1.0]:   # arrows: left and right change it
+	for s in [-1.0, 1.0] if arrows else []:   # arrows: left and right change it
 		var p := Vector2(s * (425.0 + 5.0 * sin(main.t * 5.0)), 300)
 		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(s * 24, 0), p + Vector2(-s * 14, -28), p + Vector2(-s * 14, 28)]), Color("ff3f92"))
 	ci.draw_set_transform_matrix(Transform2D())
-	var own: bool = id == "racers" and Tracks.own_file(main.track_sel - 1) != ""
-	tape(ci, Vector2(960, 1020), "Press Start / Esc again to throw this track away" if main.ask_remove else "Left/Right: %s      A / Enter: go      B / Backspace: back%s" % [{"gp": "how many", "build": "table"}.get(id, "track"), "      Start / Esc: remove" if own else ""], 32, Color("ff9a9a") if main.ask_remove else Color.WHITE)

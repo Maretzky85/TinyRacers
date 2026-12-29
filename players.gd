@@ -21,6 +21,7 @@ const KEYS = {"ok": 0, "back": 1, "alt": 2, "gas": 105, "brake": 104, "start": 6
 const BUTTONS = {0: "BOTTOM BUTTON", 1: "RIGHT BUTTON", 2: "LEFT BUTTON", 3: "TOP BUTTON", 4: "SELECT / VIEW", 6: "START / MENU", 7: "LEFT STICK CLICK", 8: "RIGHT STICK CLICK", 9: "LEFT SHOULDER", 10: "RIGHT SHOULDER", 104: "LEFT TRIGGER", 105: "RIGHT TRIGGER"}
 var keys := {}           # "pad0": like KEYS
 var slot := {}           # "pad0": name under which its keys are saved
+var last := ""           # device that did something last
 var hush := {}           # pads that must let go of all buttons first
 
 ## picks: palette index per player.
@@ -93,6 +94,7 @@ func _physics_process(_dt: float) -> void:
 		s["ny"] = int(signf(s.dir.y)) if absf(s.dir.y) > 0.5 else 0
 		s["nx_just"] = s.nx if s.nx != prev.get("nx", 0) else 0
 		s["ny_just"] = s.ny if s.ny != prev.get("ny", 0) else 0
+		if s.action or s.back or s.start or s.nx != 0 or s.ny != 0: last = dev
 		fresh[dev] = s
 	st = fresh
 

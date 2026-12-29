@@ -32,6 +32,11 @@ const DEFS = [   # id, label, what it does, on by default
 	["updates", "NEW VERSIONS", "Asks sikoramarek.com whether there is a newer version, only in the menu", true],
 	["fps", "FRAME COUNTER", "Shows frames per second", false],
 ]
+## Columns of the EXTRAS screen; every id of DEFS once.
+const GROUPS = [["ON THE TRACK", ["night", "weather", "reverse", "cuts", "hazards", "relay"]],
+	["SURPRISES", ["luck", "presents", "crazy", "santa", "visitors", "bees", "flash"]],
+	["CARS", ["models", "handling", "hats", "engines", "horn", "drift", "speed"]],
+	["SCREEN AND PRIZES", ["names", "records", "vote", "podium", "photo", "tiles", "light", "fps", "updates"]]]
 var values := {}
 var save := true
 var volume := {"Music": 8, "Effects": 8}   # 0 (silent) to 10; 8 is the normal mix
@@ -113,6 +118,9 @@ func answers(g: String) -> Dictionary:
 		var v = q[3][pick(g, q)]
 		if v != null: o[q[0]] = v
 	return o
+
+func def(id: String) -> Array:
+	return DEFS.filter(func(d): return d[0] == id)[0]
 
 func on(id: String) -> bool:
 	return values.get(id, false)

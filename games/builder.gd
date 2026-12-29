@@ -276,7 +276,7 @@ func _draw_hud(ci: Node2D) -> void:
 		ci.draw_rect(Rect2(0, 0, 1920, 116), Color(0.08, 0.06, 0.16, 0.86))
 		Minigame.text(ci, Vector2(960, 58), def.name, 84, Color("ffe66b"))
 		ci.draw_rect(Rect2(0, 990, 1920, 90), Color(0.08, 0.06, 0.16, 0.86))
-		Minigame.text(ci, Vector2(960, 1034), "A / Enter: save it and race!      B / Backspace: throw it away", 44)
+		Hint.row(ci, Vector2(960, 1030), [["ok", "save it and race!"], ["back", "throw it away"]], Hint.who(Players.devices()), 40)
 		return
 	var who: int = humans[pen]
 	Minigame.text(ci, Vector2(960, 48), "DRIVE YOUR OWN TRACK", 62, Color("ffe66b"))
@@ -284,7 +284,7 @@ func _draw_hud(ci: Node2D) -> void:
 	var hint := "Drive! The road grows behind you."
 	if trail.size() > LEAST: hint = "Now drive back to the start line, or keep going."
 	Minigame.text(ci, Vector2(960, 1010), hint, 40)
-	Minigame.text(ci, Vector2(960, 1054), "Hold A / Enter: undo      B / Backspace: leave", 28, Color("c9d4ff"))
+	Hint.row(ci, Vector2(960, 1046), [["ok", "hold: undo"], ["back", "leave"]], Hint.who(Players.devices()), 26)
 	if humans.size() > 1 and Opt.on("relay"):
 		Minigame.text(ci, Vector2(1640, 48), "%s  %d" % [Players.NAMES[who], ceili(pen_t)], 54, Players.COLORS[who])
 	if note_t > 0.0: Minigame.text(ci, Vector2(960, 540), note, 110, Color("ffe66b"))

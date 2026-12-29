@@ -9,9 +9,24 @@ func _ready() -> void:
 		Updater.me.asked = true
 		Updater.me.state = OS.get_environment("UPDATE")
 	await wait(0.4)
+	if OS.get_environment("PADS") != "":   # pretend pads instead of keys; on the first one A and B are swapped. "2Enter" is the second pad
+		Players.fake = range(int(OS.get_environment("PADS")))
+		await wait(0.1)
+		Players.keys.pad0.ok = 1
+		Players.keys.pad0.back = 0
+		Players.last = "pad0"
 	for s in a.slice(1):
 		var p := s.split(":")
-		if p[0].begins_with("+"):   # +Right:name:2 holds the key for 2 s
+		if p[0].begins_with("!"):   # !2013: the game is over, in this order
+			get_child(0)._on_finished(Array(p[0].substr(1).split("")).map(func(q): return int(q)))
+		elif Players.fake != null and p[0] != "-":
+			var pad := 1 if p[0].begins_with("2") else 0
+			var what: String = p[0].trim_prefix("2")
+			Players.fake_down = {pad: [{"Up": 11, "Down": 12, "Left": 13, "Right": 14}.get(what, Players.keys["pad%d" % pad][{"Enter": "ok", "Backspace": "back", "Escape": "start"}.get(what, "ok")])]}
+			await wait(0.1)
+			if p.size() < 4: Players.fake_down = {}   # KEY:name:wait:hold is still pressed on the picture
+			await wait(0.1)
+		elif p[0].begins_with("+"):   # +Right:name:2 holds the key for 2 s
 			key(OS.find_keycode_from_string(p[0].substr(1)), true)
 			await wait(float(p[2]))
 			key(OS.find_keycode_from_string(p[0].substr(1)), false)

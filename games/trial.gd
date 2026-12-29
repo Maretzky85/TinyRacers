@@ -79,4 +79,4 @@ func hud(ci: Node2D) -> void:
 	Minigame.text(ci, Vector2(1250, 28), "BEST  " + (clock(best[key].t) if best.has(key) else "-"), 32, Color("7dffa0"))
 	Minigame.text(ci, Vector2(1250, 68), "LAST  " + (clock(last) if last > 0.0 else "-"), 32, Color("c9d4ff"))
 	if note_t < 2.2: Minigame.text(ci, Vector2(960, 220), note, 90, Color("ff9a8a") if note.begins_with("+") else Color("ffcf3a"))
-	Minigame.text(ci, Vector2(960, 1050), "Start / Esc: pause and quit", 28, Color("c9d4ff"))
+	Hint.row(ci, Vector2(960, 1046), [["start", "pause and quit"]], Hint.who(Players.devices()), 26)
