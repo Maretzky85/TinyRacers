@@ -3,6 +3,7 @@ extends Node
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	add_child(load("res://main.tscn").instantiate())
+	if OS.has_environment("FPS"): Opt.values.fps = true
 	if OS.has_environment("WINS"): Opt.wins = {"RED": 12, "BLUE": 3}
 	if OS.get_environment("UPDATE") != "":   # e.g. UPDATE=ready
 		Updater.me.news = {"version": "9.9", "size": 48000000}

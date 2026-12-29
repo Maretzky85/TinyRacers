@@ -282,7 +282,8 @@ func draw_menu(ci: Node2D, main: Node) -> void:
 	tape(ci, Vector2(960, 933), main._entry_text(main.entries[main.sel])[1] if main.entries[main.sel] != "quit" else "See you at the next race", 34)
 	var at := place(main.sel, n)   # the button to press, on the corner of what is chosen
 	Hint.draw(ci, Vector2(at[1] + 214, 478 + at[0] * 378) if at[0] < 2 else Vector2(at[1] + 146, 992), main.hint_dev(), "ok", 74 if at[0] < 2 else 58, fmod(main.t, 1.2) > 0.9)
-	ink(ci, Vector2(1868, 1050), "v" + Updater.mine(), 24, Color("5b6a8c"))
+	_box(ci, Rect2(10, 1022, 98, 46), Color("2a2350"), 12)   # on the left: the frame counter is on the right
+	ink(ci, Vector2(59, 1045), "v" + Updater.mine(), 30 if Updater.mine().length() < 5 else 22, Color.WHITE)
 
 const MODES = [["racers", "SINGLE RACE"], ["gp", "GRAND PRIX"], ["practice", "PRACTICE"], ["build", "DRIVE YOUR OWN TRACK"]]
 const ABOUT = {"racers": "One track, everybody at once", "gp": "The last one picks the next track", "practice": "Alone against your own ghost", "build": "You draw the road by driving it"}
