@@ -91,6 +91,6 @@ func _ready() -> void:
 	m.sel = 0
 	await frames(20)
 	await tap(0, 1)
-	ok("swapped OK button works", m.state == "setup")
+	ok("swapped OK button works", m.state == "race")
 	print("PADTEST OK" if bad == 0 else "PADTEST FAILED")
 	get_tree().quit()

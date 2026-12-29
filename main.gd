@@ -7,8 +7,8 @@ const GAMES = {
 	"balloons": ["BALLOON BATTLE", "Pop theirs, guard yours"],
 	"bombtag": ["BOMB TAG", "Don't be holding it"]}
 const Tracks = preload("res://games/tracks.gd")
+const MenuArt = preload("res://menu_art.gd")
 var TRACKS: Array = ["RANDOM"] + Tracks.names()
-const MIXES = [3, 6, 9]
 const GPS = [3, 5, 7]
 const GP_POINTS = {4: [10, 7, 4, 2], 3: [10, 6, 3], 2: [10, 5], 1: [10]}
 const BONUS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
@@ -24,7 +24,6 @@ var chooser := ""           # device that picked the game
 var pending := ""           # the game picked in the menu, starts when everybody is ready
 var crowd: Array = []       # everybody else, while one player practises
 var ask_remove := false     # own track: the button must be pressed twice
-var mix_sel := 0
 var game: Minigame
 var game_id := ""
 var mix: Array = []
@@ -40,6 +39,7 @@ var gain: Array = []
 var t := 0.0
 var paused := false
 var ui: Painter
+var menu_art := MenuArt.new()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -49,13 +49,8 @@ func _ready() -> void:
 	layer.layer = 50
 	add_child(layer)
 	ui = Painter.make(layer, _draw_ui)
-	entries = ["racers", "gp", "practice", "build", "mix"]
-	for g in ["football", "sumo", "balloons", "bombtag"]:
-		if ResourceLoader.exists("res://games/%s.gd" % g): entries.append(g)
-	entries.append("music")
-	entries.append("extras")
-	entries.append("pads")
-	entries.append("quit")
+	entries = ["racers", "football", "sumo", "balloons", "bombtag", "mix", "music", "extras", "pads", "quit"]   # six photos, then the signs
+	add_child(menu_art)
 	add_child(Updater.new())
 	Sfx.play_music("menu")
 	var top := CanvasLayer.new()
@@ -85,6 +80,7 @@ func _physics_process(dt: float) -> void:
 	match state:
 		"lobby": _lobby()
 		"menu": _menu()
+		"race": _race()
 		"setup": _setup()
 		"extras": _extras()
 		"update": _update()
@@ -126,7 +122,7 @@ func _menu_devs() -> Array:
 	var here := Players.devices()
 	for j in joined:
 		if here.has(j.dev): return [j.dev]
-	if state in ["setup", "pads", "update"] and here.has(chooser): return [chooser]
+	if state in ["setup", "pads", "update", "race"] and here.has(chooser): return [chooser]
 	return here
 
 func _menu_just(what: String) -> bool:
@@ -159,7 +155,7 @@ func _setup() -> void:
 			Opt.set_pick(pending, qs[setup_row], int(s.nx_just))
 			Sfx.play("pick", -4)
 		if s.back_just:
-			_go("menu")
+			_go(_picked_in())
 			return
 		if s.action_just:
 			Sfx.play("pick")
@@ -269,7 +265,7 @@ func _enter_lobby(id: String) -> void:
 
 func _leave_lobby() -> void:
 	_everybody()
-	_go("setup" if Opt.SETUP.has(pending) else "menu")
+	_go("setup" if Opt.SETUP.has(pending) else _picked_in())
 
 ## Practice is over: the others are back.
 func _everybody() -> void:
@@ -360,31 +356,15 @@ func _menu() -> void:
 	if t < 0.2 or state != "menu": return
 	for dev in _menu_devs():
 		var s := Players.get_state(dev)
-		if s.ny_just != 0:
-			sel = posmod(sel + int(s.ny_just), entries.size())
+		if s.nx_just != 0 or s.ny_just != 0:
+			sel = MenuArt.step(sel, int(s.nx_just), int(s.ny_just), entries.size())
 			Sfx.play("bump", -8)
-		if s.nx_just != 0:
-			if entries[sel] == "racers": track_sel = posmod(track_sel + int(s.nx_just), TRACKS.size())
-			if entries[sel] == "practice": trial_sel = posmod(trial_sel + int(s.nx_just), Tracks.count())
-			if entries[sel] == "gp": gp_sel = posmod(gp_sel + int(s.nx_just), GPS.size())
-			if entries[sel] == "build": theme_sel = posmod(theme_sel + int(s.nx_just), Builder.THEMES.size())
-			if entries[sel] == "mix": mix_sel = posmod(mix_sel + int(s.nx_just), MIXES.size())
-			if entries[sel] == "music": Sfx.juke_step(int(s.nx_just))
-			Sfx.play("bump", -8)
-		if s.nx_just != 0 or s.ny_just != 0: ask_remove = false
-		if s.start_just and entries[sel] == "racers" and Tracks.own_file(track_sel - 1) != "":
-			if ask_remove and Tracks.remove_own(track_sel - 1):
-				TRACKS = ["RANDOM"] + Tracks.names()
-				track_sel = 0
-				Sfx.play("splat")
-			ask_remove = not ask_remove and track_sel > 0
-		if s.back_just: ask_remove = false
 		if s.action_just:
-			ask_remove = false
 			Sfx.play("pick")
 			chooser = dev
 			match entries[sel]:
 				"quit": get_tree().quit()
+				"racers": _go("race")
 				"extras": _go("extras")
 				"update":
 					if Updater.me.state != "loading": _open_update()
@@ -394,6 +374,46 @@ func _menu() -> void:
 				"music": Sfx.juke_step(1)
 				_: _enter_setup(entries[sel])
 			return
+
+## What to do with the cars: one race, Grand Prix, practice or an own track. Left/right picks the track.
+var race_sel := 0
+
+func _race() -> void:
+	if t < 0.2: return
+	for dev in _menu_devs():
+		var s := Players.get_state(dev)
+		var id: String = MenuArt.MODES[race_sel][0]
+		if s.ny_just != 0: race_sel = posmod(race_sel + int(s.ny_just), MenuArt.MODES.size())
+		elif s.nx_just != 0:
+			match id:
+				"racers": track_sel = posmod(track_sel + int(s.nx_just), TRACKS.size())
+				"practice": trial_sel = posmod(trial_sel + int(s.nx_just), Tracks.count())
+				"gp": gp_sel = posmod(gp_sel + int(s.nx_just), GPS.size())
+				"build": theme_sel = posmod(theme_sel + int(s.nx_just), Builder.THEMES.size())
+		if s.nx_just != 0 or s.ny_just != 0:
+			ask_remove = false
+			Sfx.play("bump", -8)
+		if s.start_just and id == "racers" and Tracks.own_file(track_sel - 1) != "":
+			if ask_remove and Tracks.remove_own(track_sel - 1):
+				TRACKS = ["RANDOM"] + Tracks.names()
+				track_sel = 0
+				Sfx.play("splat")
+			ask_remove = not ask_remove and track_sel > 0
+		if s.back_just:
+			ask_remove = false
+			Sfx.play("splat", -8)
+			_go("menu")
+			return
+		if s.action_just:
+			ask_remove = false
+			Sfx.play("pick")
+			chooser = dev
+			_enter_setup(id)
+			return
+
+## The menu a game was picked in.
+func _picked_in() -> String:
+	return "race" if MenuArt.MODES.any(func(q): return q[0] == pending) else "menu"
 
 const Builder = preload("res://games/builder.gd")
 var theme_sel := 0
@@ -410,12 +430,13 @@ func _track_built(path: String) -> void:
 	builder.queue_free()
 	builder = null
 	if path == "":
-		_go("menu")
+		_go("race")
 		return
 	Tracks.reload()
 	TRACKS = ["RANDOM"] + Tracks.names()
 	track_sel = Tracks.count()   # the newest is the last one
 	sel = 0
+	race_sel = 0
 	pending = "racers"
 	for r in Players.roster: r.score = 0
 	mix_pos = -1
@@ -467,7 +488,7 @@ func _choose(id: String) -> void:
 	if id == "mix":
 		mix = []
 		var bag: Array = []
-		while mix.size() < int(MIXES[mix_sel]):
+		while mix.size() < int(Opt.answers("mix").games):
 			if bag.is_empty():
 				bag = entries.filter(func(e): return GAMES.has(e))
 				bag.shuffle()
@@ -600,6 +621,7 @@ func _draw_ui(ci: Node2D) -> void:
 	match state:
 		"lobby": _draw_lobby(ci)
 		"menu": _draw_menu(ci)
+		"race": _draw_race(ci)
 		"extras": _draw_extras(ci)
 		"update": _draw_update(ci)
 		"setup": _draw_setup(ci)
@@ -689,7 +711,7 @@ func _entry_text(id: String) -> Array:
 	match id:
 		"mix":
 			ttl = "MINIGAME MIX"
-			sub = "< %d games >  last one counts double" % MIXES[mix_sel]
+			sub = "%d games, the last one counts double" % Opt.answers("mix").games
 		"quit": ttl = "QUIT"
 		"update":
 			var u := Updater.me
@@ -712,10 +734,10 @@ func _entry_text(id: String) -> Array:
 			sub = "Switch pad: swap A and B here"
 		"music":
 			ttl = "JUKEBOX"
-			sub = "< %s >" % Sfx.juke_name()
+			sub = "%s      A / Enter: next song" % Sfx.juke_name()
 		"racers":
 			ttl = GAMES[id][0]
-			sub = "< %s >" % TRACKS[track_sel]
+			sub = "%d tracks, Grand Prix, practice, or your own road" % Tracks.count() if state == "menu" else "< %s >" % TRACKS[track_sel]
 		_:
 			ttl = GAMES[id][0]
 			sub = GAMES[id][1]
@@ -740,26 +762,12 @@ func _draw_setup(ci: Node2D) -> void:
 	Minigame.text(ci, Vector2(960, 985), "Up/Down: question      Left/Right: answer      B / Backspace: other game", 32, Color("c9d4ff"))
 
 func _draw_menu(ci: Node2D) -> void:
-	_backdrop(ci)
-	_draw_boss(ci, 95)
-	Minigame.text(ci, Vector2(960, 95), "TINY RACERS", 100, Color("ffe66b"))
-	var h := minf(118.0, 830.0 / entries.size())
-	for k in entries.size():
-		var id: String = entries[k]
-		var on := k == sel
-		var r := Rect2(380 - (20 if on else 0), 175 + k * h, 1160 + (40 if on else 0), h - 14)
-		_panel(ci, r, Color("ff5fa2") if on else Color(1, 1, 1, 0.07), Color.WHITE if on else Color(1, 1, 1, 0.15), 5 if on else 2)
-		var txt := _entry_text(id)
-		var ttl: String = txt[0]
-		var sub: String = txt[1]
-		if sub == "": Minigame.text(ci, r.get_center(), ttl, 46)
-		else:
-			Minigame.text(ci, r.get_center() + Vector2(-300, 0), ttl, 38)
-			Minigame.text(ci, r.get_center() + Vector2(270, 0), sub, 27, Color("ffeeb0"))
-	if entries[sel] == "racers" and Tracks.own_file(track_sel - 1) != "":
-		Minigame.text(ci, Vector2(960, 1040), "Press Start / Esc again to remove %s" % TRACKS[track_sel] if ask_remove else "A / Enter: play      Start / Esc: remove this track", 30, Color("ff9a9a") if ask_remove else Color("c9d4ff"))
-	else:
-		Minigame.text(ci, Vector2(960, 1040), "Up/Down: game      Left/Right: track or length      A / Enter: choose", 30, Color("c9d4ff"))
+	menu_art.draw_menu(ci, self)
+	_draw_boss(ci, 60)
+
+func _draw_race(ci: Node2D) -> void:
+	menu_art.draw_race(ci, self)
+	_draw_boss(ci, 60)
 
 func _draw_offer(ci: Node2D) -> void:
 	Minigame.text(ci, Vector2(960, 755), "%s PICKS THE NEXT TRACK%s" % [Players.NAMES[gp_who], "  (DOUBLE POINTS!)" if mix_pos + 1 == mix.size() - 1 else ""], 46, Players.COLORS[gp_who])

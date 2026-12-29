@@ -50,12 +50,12 @@ func _ready() -> void:
 	await press(KEY_DOWN)
 	ok("second player cannot move the menu", m.sel == 0)
 	await press(KEY_S)
-	ok("first player can", m.sel == 1)
+	ok("first player can", m.sel == 3)
 	m.joined[0].dev = "pad5"
 	await press(KEY_DOWN)
-	ok("first one gone, second takes over", m.sel == 2)
+	ok("first one gone, second takes over", m.sel == 6)
 	m.joined = []
 	await press(KEY_S)
-	ok("nobody has joined: anybody", m.sel == 3)
+	ok("nobody has joined: anybody", m.sel == 0)
 	print("AGAINTEST OK" if bad == 0 else "AGAINTEST FAILED")
 	get_tree().quit()

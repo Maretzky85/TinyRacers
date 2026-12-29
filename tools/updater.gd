@@ -141,7 +141,7 @@ func _ready() -> void:
 	Opt.values.updates = true
 	await wait(0.1)
 	check(m.entries[m.sel] == "quit", "and back")
-	await tap(JOY_BUTTON_DPAD_UP)
+	await tap(JOY_BUTTON_DPAD_LEFT)
 	check(m.entries[m.sel] == "update", "the line can be reached")
 	await tap(A)
 	await wait(0.7)

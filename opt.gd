@@ -43,7 +43,7 @@ const SETUP = {
 		["night", "TIME OF DAY", ["SURPRISE", "DAY", "NIGHT"], [null, 0, 1], 0],
 		["target", "HOW LONG", ["NORMAL", "SHORT", "LONG"], [null, 5, 15], 0]],
 	"gp": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 0]],
-	"mix": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 0]],
+	"mix": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 0], ["games", "HOW MANY GAMES", ["3", "6", "9"], [3, 6, 9], 0]],
 	"sumo": [["teams", "WHO PLAYS WHOM", VERSUS, [0, 1], 0],
 		["arena", "ARENA", ["A NEW ONE EVERY ROUND", "CHOCOLATE CAKE", "ICE FLOE", "RECORD PLAYER", "TILTING TRAY", "FRYING PAN"], [null, "cake", "ice", "vinyl", "tray", "pan"], 0],
 		["best", "HOW LONG", ["3 ROUNDS", "5 ROUNDS", "7 ROUNDS"], [3, 5, 7], 0]],
