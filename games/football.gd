@@ -619,6 +619,7 @@ func _draw_under(ci: Node2D) -> void:
 		if cd[i] > 0.0: ci.draw_arc(cars[i].position, 43.0 * size[i] + 8.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd[i] / 1.6), 28, Color(1, 1, 1, 0.8), 4.0)
 
 func _draw_over(ci: Node2D) -> void:
+	if teams and n == 4: Players.team_marks(ci, cars.map(func(c): return c.position), 1.25, state == "count")
 	_draw_ball(ci)
 	_draw_gifts(ci)
 
@@ -654,7 +655,7 @@ func _draw_ball(ci: Node2D) -> void:
 		ci.draw_circle(p.pos, p.r * f, Color(p.col, f))
 	for i in n:
 		if Players.princess(i): Players.tiara(ci, cars[i].position + Vector2(0, -52.0 * size[i]))
-		if state == "count" or not Players.is_bot(i) and clock < 6.0: Minigame.text(ci, cars[i].position + Vector2(0, 66), Players.NAMES[i], 26, Players.COLORS[i])
+		if state == "count" or not Players.is_bot(i) and clock < 6.0: Minigame.text(ci, cars[i].position + Vector2(0, 88 if teams else 66), Players.NAMES[i], 26, Players.COLORS[i])
 
 ## Turns a point on the ball by how far it has rolled.
 func _on_ball(v: Vector3) -> Vector3:
@@ -689,7 +690,8 @@ func _draw_hud(ci: Node2D) -> void:
 			Minigame.text(ci, o + Vector2(232, 65), str(goals[k]), 80, _col(k))
 	for q in 2 if teams else 0:
 		var s := -1.0 if q == 0 else 1.0
-		Minigame.text(ci, Vector2(960 + s * 320, 47), _side_name(q), 38, _col(q))
+		Minigame.text(ci, Vector2(960 + s * 288, 47), _side_name(q), 35, _col(q))
+		Players.team_sign(ci, Vector2(960 + s * 440, 47), q, 20.0)
 		Minigame.text(ci, Vector2(960 + s * 135, 47), str(goals[q]), 74, _col(q))
 	var hot := left < LATE
 	Minigame.text(ci, Vector2(960, 47), "GOLD" if golden else str(maxi(0, ceili(left))), 46 if golden else 60, Color("ffcf3a") if golden else Color("ff8a5c") if hot else Color.WHITE)

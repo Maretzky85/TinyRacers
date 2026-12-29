@@ -24,6 +24,9 @@ func _ready() -> void:
 		m.joined[0].team = 1
 		m.joined[0].ready = true
 		await get_tree().create_timer(0.4).timeout
+		ok(id + " says who is with whom", m.state == "versus")
+		await get_tree().create_timer(0.4).timeout
+		await press(KEY_ENTER)
 		ok(id + " started", m.state == "play" and Players.roster.size() == 4)
 		var before: Array = Players.roster.map(func(r): return [r.dev, r.team, r.model])
 		ok(id + " my team", before[0][1] == 1 and before.filter(func(b): return b[1] == 1).size() == 2)

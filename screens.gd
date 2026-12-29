@@ -68,9 +68,9 @@ func draw_lobby(ci: Node2D, m: Node) -> void:
 		elif i < m.total or sides:
 			sheet(ci, r, Color(PAPER, 0.75), col, 5)
 			_box(ci, Rect2(r.position + Vector2(18, 18), Vector2(r.size.x - 36, 270)), col.lightened(0.62), 14)
-			_toy(ci, r.position + Vector2(215, 153), 4.4, col.lerp(Color("b9bfd0"), 0.45), -0.25, 0, 0, 0.0)
+			_toy(ci, r.position + Vector2(215, 130 if sides else 153), 3.5 if sides else 4.4, col.lerp(Color("b9bfd0"), 0.45), -0.25, 0, 0, 0.0)
 			ink(ci, r.position + Vector2(215, 345), "BOT", 60, col.darkened(0.25))
-			if sides: _team_band(ci, r, who[i])
+			if sides: _team_band(ci, r, i, who)
 			ink(ci, r.position + Vector2(215, 480), "WANT TO PLAY?", 34)
 			var x := r.position.x + 215
 			Hint.draw(ci, Vector2(x, r.position.y + 575), "pad?", "ok", 92, fmod(m.t, 1.0) > 0.65)
@@ -82,9 +82,37 @@ func draw_lobby(ci: Node2D, m: Node) -> void:
 	if m.full_t > 0.0 and sides: tape(ci, Vector2(960, 960), "THAT TEAM IS FULL: PICK THE OTHER ONE", 38, Color("ff9a9a"))
 	else: Hint.row(ci, Vector2(960, 985), [["ud", "line"], ["lr", "change"], ["ok", "ready"], ["back", "back" if m.joined.size() < 2 else "leave"]], m.hint_dev(), 34)
 
-func _team_band(ci: Node2D, r: Rect2, team: int) -> void:
-	_box(ci, Rect2(r.position + Vector2(18, 246), Vector2(r.size.x - 36, 42)), Players.TEAM_COL[team], 12)
-	ink(ci, r.position + Vector2(r.size.x * 0.5, 267), Players.TEAM_NAME[team], 28)
+func _team_band(ci: Node2D, r: Rect2, i: int, who: Array) -> void:
+	var team: int = who[i]
+	var mate := ""
+	for q in 4:
+		if q != i and who[q] == team: mate = Players.NAMES[q]
+	_box(ci, Rect2(r.position + Vector2(18, 240), Vector2(r.size.x - 36, 50)), Players.TEAM_COL[team], 12)
+	Players.team_sign(ci, r.position + Vector2(48, 265), team, 20.0)
+	ink(ci, r.position + Vector2(r.size.x * 0.5 + 24, 265), "WITH " + mate if mate != "" else Players.TEAM_NAME[team], 30)
+
+## Before a 2 v 2 starts: both couples.
+func draw_versus(ci: Node2D, m: Node) -> void:
+	_ground(ci)
+	blocks(ci, Vector2(960, 80), "2 AGAINST 2", 88.0, m.t)
+	for k in 2:
+		var slide := pow(1.0 - clampf(m.t * 2.5, 0.0, 1.0), 2.0) * (-900.0 if k == 0 else 900.0)
+		var r := Rect2(90 + k * 930 + slide, 190, 810, 640)
+		sheet(ci, r, PAPER, Players.TEAM_COL[k], 14)
+		_box(ci, Rect2(r.position + Vector2(24, 24), Vector2(762, 104)), Players.TEAM_COL[k], 14)
+		Players.team_sign(ci, r.position + Vector2(90, 76), k, 40.0)
+		ink(ci, r.position + Vector2(430, 76), Players.TEAM_NAME[k], 58)
+		var two := range(Players.roster.size()).filter(func(i): return Players.team(i) == k)
+		for q in two.size():
+			var i: int = two[q]
+			var c := r.position + Vector2(215 + q * 380, 330)
+			var col: Color = Players.COLORS[i]
+			_box(ci, Rect2(c - Vector2(165, 170), Vector2(330, 330)), col.lightened(0.62), 16)
+			_toy(ci, c, 4.4, col, -0.25 + 0.1 * sin(m.t * 4.0 + i), int(Players.roster[i].get("model", 0)), Hats.of(i), m.t)
+			ink(ci, c + Vector2(0, 205), Players.NAMES[i], 50, col.darkened(0.3))
+			ink(ci, c + Vector2(0, 258), "BOT" if Players.is_bot(i) else {"kb1": "ARROWS", "kb2": "WASD"}.get(Players.roster[i].dev, Players.dev_name(Players.roster[i].dev)), 32)
+		ink(ci, r.position + Vector2(405, 330), "+", 60)
+	Hint.row(ci, Vector2(960, 940), [["ok", "start"]], m.hint_dev(), 42)
 
 func _player_card(ci: Node2D, m: Node, r: Rect2, i: int, solo: bool, sides: bool, who: Array) -> void:
 	var j: Dictionary = m.joined[i]
@@ -93,14 +121,14 @@ func _player_card(ci: Node2D, m: Node, r: Rect2, i: int, solo: bool, sides: bool
 	sheet(ci, r.grow(8.0) if j.ready else r, PAPER, Color("35c46a") if j.ready else col, 14 if j.ready else 9)
 	_box(ci, Rect2(r.position + Vector2(18, 18), Vector2(r.size.x - 36, 270)), col.lightened(0.62), 14)
 	for k in 3: ci.draw_circle(Vector2(mid, r.position.y + 150), 118.0 - k * 34.0, Color(1, 1, 1, 0.22))
-	_toy(ci, Vector2(mid, r.position.y + 162 - (14.0 * absf(sin(m.t * 6.0)) if j.ready else 0.0)), 4.1, col, -0.25 + 0.06 * sin(m.t * 3.0 + i), j.model, j.hat, m.t)
+	_toy(ci, Vector2(mid, r.position.y + (142 if sides else 162) - (14.0 * absf(sin(m.t * 6.0)) if j.ready else 0.0)), 3.3 if sides else 4.1, col, -0.25 + 0.06 * sin(m.t * 3.0 + i), j.model, j.hat, m.t)
 	if j.princess: Players.tiara(ci, Vector2(mid, r.position.y + 78), 1.7)
 	ink(ci, Vector2(mid - 105, r.position.y + 42), {"kb1": "ARROWS", "kb2": "WASD"}.get(j.dev, Players.dev_name(j.dev)), 28, col.darkened(0.45))
 	var w := int(Opt.wins.get(Players.NAMES[i], 0))
 	if w > 0 and Opt.on("records"):
 		Podium._trophy(ci, r.position + Vector2(352, 48), 0.26)
 		ink(ci, r.position + Vector2(390, 48), str(w), 28)
-	if sides: _team_band(ci, r, who[i])
+	if sides: _team_band(ci, r, i, who)
 	var style := 3 if j.classic else 2 if j.princess else 1 if j.charm else 0
 	var feel: String = CarModels.FEEL[CarModels.LIST[j.model][0]][5]
 	var rows := [["COLOUR", Players.NAMES[i]], ["CAR" + ("  (%s)" % feel if Opt.on("handling") else ""), CarModels.LIST[j.model][1] if Opt.on("models") else "(car models are off)"],

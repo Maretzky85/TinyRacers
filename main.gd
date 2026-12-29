@@ -81,6 +81,7 @@ func _physics_process(dt: float) -> void:
 		"lobby": _lobby()
 		"menu": _menu()
 		"race": _race()
+		"versus": _versus()
 		"setup": _setup()
 		"extras": _extras()
 		"update": _update()
@@ -232,7 +233,12 @@ func _lobby() -> void:
 		while not solo and Players.roster.size() < (4 if _teamed() else total): Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size(), "score": 0})
 		for i in Players.roster.size(): Players.roster[i]["team"] = side[i]
 		Sfx.play("go")
-		_choose(pending)
+		if _teamed(): _go("versus")
+		else: _choose(pending)
+
+## 2 v 2: who is with whom, for some seconds or until somebody presses.
+func _versus() -> void:
+	if t > 5.0 or t > 0.6 and Players.any_just("action"): _choose(pending)
 
 var left := {}   # device: what its player had picked before leaving
 
@@ -589,6 +595,7 @@ func _to_menu() -> void:
 func _draw_ui(ci: Node2D) -> void:
 	match state:
 		"lobby": art.draw_lobby(ci, self)
+		"versus": art.draw_versus(ci, self)
 		"menu": art.draw_menu(ci, self)
 		"race": art.draw_race(ci, self)
 		"extras": art.draw_extras(ci, self)

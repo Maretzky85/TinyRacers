@@ -1415,6 +1415,7 @@ func _draw_fx(ci: Node2D) -> void:
 		ci.draw_circle(tip + Vector2(0, 16), 24.0, Color("ff9db0"))
 		for q in 3: ci.draw_circle(tip + Vector2(-32 + q * 32, -22 - (8 if q == 1 else 0)), 12.0, Color("ff9db0"))
 	var v := _view()
+	if teams: Players.team_marks(ci, range(n).map(func(i): return cars[i].position if cars[i].alive and fall_t[i] <= 0.0 else null), 1.0, state == "count" or state == "race" and st_t < 1.0)
 	for i in n:
 		var c := cars[i]
 		if not c.alive or fall_t[i] > 0.0: continue
@@ -1425,7 +1426,6 @@ func _draw_fx(ci: Node2D) -> void:
 			if name_t[i] > 0.0 and Opt.on("names"): text(ci, c.position + Vector2(0, -92), ITEMS[item[i]][0], 28, Color("ffe66b"))
 		if Players.princess(i): Players.tiara(ci, c.position + Vector2(-26, -38), 0.85)
 		elif charm[i]: _clover(ci, c.position + Vector2(-30, -30), 1.0)
-		if teams: ci.draw_arc(c.position, 34.0, 0, TAU, 28, Color(Players.TEAM_COL[Players.team(i)], 0.85), 4.0)
 		if honk_t[i] > 0.0:
 			var u := 1.0 - honk_t[i] / 0.5
 			for q in 3: ci.draw_arc(c.position + Vector2.from_angle(c.heading) * 20.0, 26.0 + 22.0 * q + 30.0 * u, c.heading - 0.5, c.heading + 0.5, 10, Color(1, 1, 1, 0.9 * (1.0 - u)), 6.0)
@@ -1442,7 +1442,7 @@ func _draw_fx(ci: Node2D) -> void:
 		if back_t[i] > 0.0:
 			ci.draw_arc(c.position, 40.0 + 8.0 * sin(st_t * 16.0), 0, TAU, 32, Players.COLORS[i], 6.0)
 		if state == "count" or back_t[i] > 0.0:
-			text(ci, c.position + Vector2(0, 44), Players.NAMES[i], 26, Players.COLORS[i])
+			text(ci, c.position + Vector2(0, 72 if teams else 44), Players.NAMES[i], 26, Players.COLORS[i])
 		elif state == "race" and not v.grow(-120.0).has_point(c.position) and int(st_t * 8.0) % 2 == 0:
 			text(ci, (c.position + Vector2(0, -60)).clamp(v.position + Vector2(40, 130), v.end - Vector2(40, 40)), "!", 64, Color("ff3b3b"), Color.WHITE)
 
@@ -1466,6 +1466,7 @@ func _draw_hud(ci: Node2D) -> void:
 		sb.set_border_width_all(5)
 		ci.draw_style_box(sb, r)
 		text(ci, r.position + Vector2(82, 26), Players.NAMES[i], 28, Players.COLORS[i])
+		if teams: Players.team_sign(ci, r.position + Vector2(w - 24, 56), Players.team(i), 13.0)
 		var goal := target if rounds == 0 else rounds * 3
 		if cars[i].alive:
 			for h in HEARTS + int(charm[i]):
@@ -1511,6 +1512,7 @@ func _draw_hud(ci: Node2D) -> void:
 	if teams:
 		for k in 2:
 			var tx := 165 if k == 0 else 1755
+			Players.team_sign(ci, Vector2(30 if k == 0 else 1890, 122), k, 20.0)
 			text(ci, Vector2(tx, 34), Players.TEAM_NAME[k], 34, Players.TEAM_COL[k])
 			text(ci, Vector2(tx, 76), "%d%s" % [_team_score(k), " / %d" % target if rounds == 0 else ""], 40, Players.TEAM_COL[k])
 	if luck and state == "race" and st_t > LUCKY_CAP - 5.0:

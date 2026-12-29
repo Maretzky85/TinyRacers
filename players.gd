@@ -179,6 +179,36 @@ func get_state(dev: String) -> Dictionary:
 func team(i: int) -> int:
 	return int(roster[i].get("team", [0, 1, 1, 0][i % 4]))
 
+## Sign of a team: a sun or a moon.
+func team_sign(ci: CanvasItem, p: Vector2, k: int, r: float) -> void:
+	ci.draw_circle(p, r * 1.18, Color.WHITE)
+	ci.draw_circle(p, r * 1.05, Color("2a2350"))
+	if k == 0:
+		for q in 8: ci.draw_line(p, p + Vector2.from_angle(q * TAU / 8.0) * r * 0.86, TEAM_COL[0], r * 0.2)
+		ci.draw_circle(p, r * 0.52, TEAM_COL[0])
+	else:
+		ci.draw_circle(p, r * 0.76, TEAM_COL[1])
+		ci.draw_circle(p + Vector2(r * 0.36, -r * 0.2), r * 0.62, Color("2a2350"))
+
+## 2 v 2, in every game: ring and sign on each car, and before the start a line between partners.
+## at: where the cars are, null for one that is not there.
+func team_marks(ci: CanvasItem, at: Array, s: float, start: bool) -> void:
+	if start:
+		for k in 2:
+			var two := range(at.size()).filter(func(i): return team(i) == k and at[i] != null)
+			if two.size() != 2: continue
+			var a: Vector2 = at[two[0]]
+			var b: Vector2 = at[two[1]]
+			var steps := maxi(2, int(a.distance_to(b) / (26.0 * s)))
+			for q in range(1, steps):
+				ci.draw_circle(a.lerp(b, float(q) / steps), 7.0 * s, Color("2a2350"))
+				ci.draw_circle(a.lerp(b, float(q) / steps), 5.0 * s, TEAM_COL[k])
+	for i in at.size():
+		if at[i] == null: continue
+		ci.draw_arc(at[i], 38.0 * s, 0, TAU, 36, Color("2a2350"), 8.0 * s)
+		ci.draw_arc(at[i], 38.0 * s, 0, TAU, 36, TEAM_COL[team(i)], 5.0 * s)
+		team_sign(ci, at[i] + Vector2(0, 41) * s, team(i), 14.0 * s)
+
 ## The easiest way to play (lobby: driving style). Always comes with the Lucky Charm.
 func princess(i: int) -> bool:
 	return roster[i].get("princess", false)

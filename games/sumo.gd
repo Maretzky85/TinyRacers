@@ -736,7 +736,6 @@ func _draw_under(ci: Node2D) -> void:
 		var pos: Vector2 = p.car.position
 		var col: Color = Players.COLORS[i]
 		ci.draw_circle(pos, 47, Color(col, 0.20))
-		if teams: ci.draw_arc(pos, 57, 0, TAU, 40, Players.TEAM_COL[Players.team(i)], 7)
 		ci.draw_arc(pos, 47, 0, TAU, 40, Color(0, 0, 0, 0.35), 8)
 		if p.cd > 0.0: ci.draw_arc(pos, 47, -PI / 2, -PI / 2 + TAU * (1.0 - p.cd / DASH_CD), 40, Color(1, 1, 1, 0.75), 6)
 		else: ci.draw_arc(pos, 47, 0, TAU, 40, col.lightened(0.35), 7)
@@ -753,6 +752,7 @@ func _draw_top(ci: Node2D) -> void:
 			text(ci, p.car.position + Vector2(0, -74), Players.NAMES[i] + (" (BOT)" if Players.is_bot(i) else ""), 34, Players.COLORS[i])
 	for i in n:
 		if Players.princess(i) and ps[i].st == "on": Players.tiara(ci, ps[i].car.position + Vector2(0, -56))
+	if teams: Players.team_marks(ci, ps.map(func(p): return p.car.position if p.st == "on" else null), 1.45, state == "count")
 	for b in balls:
 		var h := sin(clampf(b.t / 0.7, 0, 1) * PI) * 26.0
 		ci.draw_circle(b.pos + Vector2(4, 12), 18, Color(0, 0, 0, 0.3))
@@ -817,6 +817,7 @@ func _draw_hud(ci: Node2D) -> void:
 		_panel(ci, Rect2(o, Vector2(330, 130)), Color(0.08, 0.07, 0.12, 0.88), Players.COLORS[i].darkened(0.45 if out else 0.0))
 		text(ci, o + Vector2(115, 64), Players.NAMES[i], 44, Players.COLORS[i].lightened(0.1))
 		text(ci, o + Vector2(265, 62), str(p.pts), 84)
+		if teams: Players.team_sign(ci, o + Vector2(28, 28), Players.team(i), 17.0)
 		if teams: text(ci, o + Vector2(115, 106), Players.TEAM_NAME[Players.team(i)], 26, Players.TEAM_COL[Players.team(i)])
 	text(ci, Vector2(210, 480), "ROUND", 50, Color("ffe9c4"))
 	text(ci, Vector2(210, 565), "%d / %d" % [round_no, rounds], 88)

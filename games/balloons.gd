@@ -329,6 +329,7 @@ func _draw_under(ci: Node2D) -> void:
 		for b in p.b: ci.draw_line(c.position - fwd * 28.0, b.pos, Color(0.25, 0.2, 0.3, 0.7), 2.5)
 
 func _draw_over(ci: Node2D) -> void:
+	if teams: Players.team_marks(ci, ps.map(func(p): return p.car.position), 1.3, state == "count")
 	for i in n:
 		var p: Dictionary = ps[i]
 		var c: Car = p.car
@@ -341,7 +342,7 @@ func _draw_over(ci: Node2D) -> void:
 		if _leads(i) and state != "count":
 			var q := c.position + Vector2(0, -66.0 - 5.0 * absf(sin(clock * 5.0)))
 			ci.draw_colored_polygon(PackedVector2Array([q + Vector2(-20, 11), q + Vector2(-23, -11), q + Vector2(-10, -1), q + Vector2(0, -17), q + Vector2(10, -1), q + Vector2(23, -11), q + Vector2(20, 11)]), Color("ffb300"))
-		if state == "count" or not Players.is_bot(i) and t < 5.0 and left > TIME - 6.0: Minigame.text(ci, c.position + Vector2(0, 76), Players.NAMES[i], 28, Players.COLORS[i])
+		if state == "count" or not Players.is_bot(i) and t < 5.0 and left > TIME - 6.0: Minigame.text(ci, c.position + Vector2(0, 94 if teams else 76), Players.NAMES[i], 28, Players.COLORS[i])
 	if not gold.is_empty():
 		ci.draw_line(gold.pos + Vector2(0, 30), gold.pos + Vector2(sin(clock * 4.0) * 12.0, 92), Color(0.25, 0.2, 0.3, 0.7), 3.0)
 		_balloon(ci, gold.pos, 34.0 + 2.0 * sin(clock * 6.0), Color("ffc928"))
@@ -359,6 +360,7 @@ func _draw_hud(ci: Node2D) -> void:
 		ci.draw_rect(Rect2(o, Vector2(390, 110)), Color(0.07, 0.06, 0.13, 0.88))
 		ci.draw_rect(Rect2(o, Vector2(390, 110)), Players.TEAM_COL[Players.team(i)] if teams else col, false, 6.0)
 		Minigame.text(ci, o + Vector2(130, 36), Players.NAMES[i], 36, col)
+		if teams: Players.team_sign(ci, o + Vector2(30, 78), Players.team(i), 17.0)
 		for k in 3: _balloon(ci, o + Vector2(88 + k * 42, 80), 14.0, col if k < ps[i].b.size() else Color("4a4668"))
 		Minigame.text(ci, o + Vector2(305, 56), str(ps[i].pts), 76, col)
 	if teams:
