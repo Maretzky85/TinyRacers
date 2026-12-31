@@ -40,7 +40,7 @@ func step(dt: float) -> void:
 
 func _can(i: int) -> bool:
 	var r: Racer = race.racers[i]
-	return r.present() and r.alt <= 0.0 and not r.untouchable() and r.back_t <= 0.0
+	return r.grounded() and not r.untouchable() and r.back_t <= 0.0
 
 func _ufo(dt: float, c: Car) -> void:
 	if t < 2.3:   # follows, always a little late

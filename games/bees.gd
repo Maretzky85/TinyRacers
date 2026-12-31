@@ -45,7 +45,7 @@ func step(dt: float) -> void:
 		h.t += dt
 		if h.t < 0.25: continue   # still falling
 		for r: Racer in race.racers:
-			if not (r.present() and r.alt <= 0.0) or r.untouchable(): continue
+			if not r.grounded() or r.untouchable(): continue
 			var c := r.car
 			if c.position.distance_to(h.p) < 54.0:
 				c.vel *= exp(-3.4 * dt)

@@ -56,6 +56,9 @@ func reset(k: int, pos: Vector2, heading: float) -> void:
 	hearts = HEARTS + int(charm)
 	gained = 0
 	item = ""
+	name_t = 0.0
+	honk_t = 0.0
+	drift_t = 0.0
 	band = 0.0
 	size = 1.0
 	on_cut = -1

@@ -33,12 +33,12 @@ func step(dt: float) -> void:
 			Sfx.play("boom", -14, 0.45)
 		for i in race.n:   # spray
 			var c: Car = race.racers[i].car
-			if race.racers[i].present() and race.racers[i].alt <= 0.0 and c.vel.length() > 260.0 and randf() < 0.3:
+			if race.racers[i].grounded() and c.vel.length() > 260.0 and randf() < 0.3:
 				race.puff(c.position - Vector2.from_angle(c.heading) * 26.0, 1, Color(0.8, 0.9, 1.0, 0.45), 60)
 	else:
 		for i in race.n:
 			var c: Car = race.racers[i].car
-			if not (race.racers[i].present() and race.racers[i].alt <= 0.0) or c.vel.length() < 60.0: continue
+			if not race.racers[i].grounded() or c.vel.length() < 60.0: continue
 			var side := Vector2.from_angle(c.heading).orthogonal() * 13.0
 			for s in [side, -side]: tracks.append({"a": c.position + s, "b": c.position + s - c.vel * dt * 1.1, "t": t})
 			if c.slip() > 120.0 and randf() < 0.4: race.puff(c.position, 1, Color(1, 1, 1, 0.8), 90)

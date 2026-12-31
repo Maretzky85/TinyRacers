@@ -123,7 +123,7 @@ func reset() -> void:
 
 func _touchable(i: int) -> bool:
 	var r: Racer = race.racers[i]
-	return r.present() and r.alt <= 0.0 and r.star_t <= 0.0 and r.back_t <= 0.0
+	return r.grounded() and r.star_t <= 0.0 and r.back_t <= 0.0
 
 ## The car in last place (-1 when only one is left).
 func _last() -> int:
