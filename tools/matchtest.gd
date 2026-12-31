@@ -44,7 +44,12 @@ func _ready() -> void:
 	same("in between the winner is that of the game", m.winner(), 1)
 	same("a tie goes to the better last result", m.standings(), [1, 0, 2, 3])
 
-	# 0 3 3 3 / 1 0 2 3 ... player 0 has most points, but the other team has more together
+	m = play(Match.mix(3, ["a", "b", "c"], {"teams": 1}), [[0, 2, 3, 1], [2, 0, 3, 1]])   # 5 0 5 2
+	same("2 v 2: the leading team first between games too", m.standings(), [2, 3, 0, 1])
+	m = play(Match.mix(3, ["a", "b", "c"], {"teams": 1}), [[0, 2, 3, 1]])   # 3 0 2 1
+	same("2 v 2 level between games", [m.winner(), m.standings()], [0, [0, 1, 2, 3]])
+
+	# player 0 has most points, but the other team has more together
 	m = play(Match.mix(3, ["a", "b", "c"], {"teams": 1}), [[0, 2, 3, 1], [0, 3, 2, 1], [2, 0, 3, 1]])   # 10 0 9 5
 	same("2 v 2 points", m.points, [10, 0, 9, 5])
 	same("2 v 2: the better team first", m.standings(), [2, 3, 0, 1])

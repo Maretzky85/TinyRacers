@@ -101,11 +101,11 @@ func advance(pick := 0) -> void:
 func winner() -> int:
 	return standings()[0] if is_last() else _result[0]
 
-## Best first. The last result breaks ties. At the end of a 2 v 2 both winners stand before both losers.
+## Best first. The last result breaks ties. In 2 v 2 the leading team stands before the other.
 func standings() -> Array:
 	var order := _result.duplicate()
 	if not is_series(): return order
-	var by_team := is_last() and int(_rules.get("teams", 0)) == 1
+	var by_team := int(_rules.get("teams", 0)) == 1
 	var ahead := _team_ahead() if by_team else -1
 	order.sort_custom(func(a, b):
 		if by_team and Players.team(a) != Players.team(b): return Players.team(a) == ahead

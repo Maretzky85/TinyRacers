@@ -303,6 +303,7 @@ func draw_result(ci: Node2D, m: Node) -> void:
 		_toy(ci, Vector2(r.position.x + 215, y), 2.2, col, sin(m.t * 8.0) * 0.2 if k == 0 else 0.0, Players.roster[i].get("model", 0), Hats.of(i), m.t)
 		ink(ci, Vector2(r.position.x + 540, y), Players.NAMES[i] + (" (bot)" if Players.is_bot(i) else ""), 50, col.darkened(0.35))
 		if series.is_series():
+			if m.teamed(): Players.team_sign(ci, Vector2(r.position.x + 790, y), Players.team(i), 26.0)   # the leading team is on top
 			ink(ci, Vector2(r.position.x + 1090, y), str(series.points[i]), 64)
 			if series.gain[i] > 0: ink(ci, Vector2(r.position.x + 930, y), "+%d" % series.gain[i], 48, Color("2fa85a"))
 	if pick: _draw_offer(ci, m)
