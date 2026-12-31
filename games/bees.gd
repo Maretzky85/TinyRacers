@@ -1,10 +1,9 @@
-extends Node2D
+extends RaceAddon
 ## Out of the round? You become a bee: fly with the stick, drop sticky honey in front of the others with the button.
 ## racers.gd sets `race`, calls reset() per round, join(i, pos) when a player is out, step(dt) per race tick.
 const WAIT = 2.6           # seconds between two drops
 const LIFE = 8.0
 const SPEED = 820.0
-var race
 var bees := {}             # player: {off (from the camera), v, wait, aim}
 var honey: Array = []      # {p, t, by}
 
@@ -20,16 +19,16 @@ func join(i: int, p: Vector2) -> void:
 	bees[i] = {"off": p - race.cam.position, "v": Vector2.ZERO, "wait": 1.0, "aim": randf_range(14, 22)}
 
 func step(dt: float) -> void:
-	var half: Vector2 = race._view().size * 0.5 - Vector2(50, 60)
+	var half: Vector2 = race.view().size * 0.5 - Vector2(50, 60)
 	for i in bees:
 		var b: Dictionary = bees[i]
 		var dir := Vector2.ZERO
 		var drop := false
 		b.wait = maxf(0.0, b.wait - dt)
 		if Players.is_bot(i):
-			var l: int = race._leader()
+			var l: int = race.leader()
 			if l >= 0:
-				var to: Vector2 = race.pts[posmod(race.prog[l] + int(b.aim), race.np)] + Vector2(70, 0).rotated(race.clock * 2.0 + i) - race.cam.position - b.off
+				var to: Vector2 = race.pts[posmod(race.racers[l].prog + int(b.aim), race.np)] + Vector2(70, 0).rotated(race.clock * 2.0 + i) - race.cam.position - b.off
 				dir = (to / 120.0).limit_length(0.8)
 				drop = b.wait <= 0.0 and to.length() < 90.0 and randf() < 0.02
 		else:
@@ -45,12 +44,12 @@ func step(dt: float) -> void:
 	for h in honey:
 		h.t += dt
 		if h.t < 0.25: continue   # still falling
-		for i in race.n:
-			var c: Car = race.cars[i]
-			if not c.alive or race.away[i] or race.fall_t[i] > 0.0 or race.alt[i] > 0.0 or race.star_t[i] > 0.0 or race.big_t[i] > 0.0: continue
+		for r: Racer in race.racers:
+			if not (r.present() and r.alt <= 0.0) or r.untouchable(): continue
+			var c := r.car
 			if c.position.distance_to(h.p) < 54.0:
 				c.vel *= exp(-3.4 * dt)
-				if randf() < 0.25: race._puff(c.position, 1, Color("ffc93a"), 50)
+				if randf() < 0.25: race.puff(c.position, 1, Color("ffc93a"), 50)
 	honey = honey.filter(func(h): return h.t < LIFE)
 
 func _draw_honey(ci: Node2D) -> void:

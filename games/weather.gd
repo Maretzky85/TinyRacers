@@ -1,7 +1,6 @@
-extends Node2D
+extends RaceAddon
 ## Rain (slippery, puddles, thunder) or snow (drifty, tyre tracks). racers.gd sets `race` and `kind` before add_child.
 ## Drawn on the HUD side with overlay(ci); the ground part is a child of the world.
-var race
 var kind := "rain"         # "rain" | "snow"
 var grip := 0.72           # multiplies every car's grip
 var drops: Array = []      # screen space {p, z}
@@ -25,7 +24,7 @@ func step(dt: float) -> void:
 	for r in rings: r.t += dt
 	rings = rings.filter(func(r): return r.t < 0.5)
 	if kind == "rain":
-		var v: Rect2 = race._view()
+		var v: Rect2 = race.view()
 		for k in 2: rings.append({"p": v.position + Vector2(randf(), randf()) * v.size, "t": 0.0})
 		next_bolt -= dt
 		if next_bolt <= 0.0:
@@ -33,27 +32,24 @@ func step(dt: float) -> void:
 			bolt = 0.0
 			Sfx.play("boom", -14, 0.45)
 		for i in race.n:   # spray
-			var c: Car = race.cars[i]
-			if _down(i) and c.vel.length() > 260.0 and randf() < 0.3:
-				race._puff(c.position - Vector2.from_angle(c.heading) * 26.0, 1, Color(0.8, 0.9, 1.0, 0.45), 60)
+			var c: Car = race.racers[i].car
+			if race.racers[i].present() and race.racers[i].alt <= 0.0 and c.vel.length() > 260.0 and randf() < 0.3:
+				race.puff(c.position - Vector2.from_angle(c.heading) * 26.0, 1, Color(0.8, 0.9, 1.0, 0.45), 60)
 	else:
 		for i in race.n:
-			var c: Car = race.cars[i]
-			if not _down(i) or c.vel.length() < 60.0: continue
+			var c: Car = race.racers[i].car
+			if not (race.racers[i].present() and race.racers[i].alt <= 0.0) or c.vel.length() < 60.0: continue
 			var side := Vector2.from_angle(c.heading).orthogonal() * 13.0
 			for s in [side, -side]: tracks.append({"a": c.position + s, "b": c.position + s - c.vel * dt * 1.1, "t": t})
-			if c.slip() > 120.0 and randf() < 0.4: race._puff(c.position, 1, Color(1, 1, 1, 0.8), 90)
+			if c.slip() > 120.0 and randf() < 0.4: race.puff(c.position, 1, Color(1, 1, 1, 0.8), 90)
 		while tracks.size() > 1100: tracks.pop_front()
-
-func _down(i: int) -> bool:
-	return race.cars[i].alive and not race.away[i] and race.fall_t[i] <= 0.0 and race.alt[i] <= 0.0
 
 func reset() -> void:
 	tracks.clear()
 	rings.clear()
 
 func _draw_ground(ci: Node2D) -> void:
-	var v: Rect2 = race._view().grow(60.0)
+	var v: Rect2 = race.view().grow(60.0)
 	if kind == "rain":
 		ci.draw_rect(v, Color(0.12, 0.2, 0.34, 0.2))
 		for r in rings:

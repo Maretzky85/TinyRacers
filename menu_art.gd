@@ -273,13 +273,13 @@ func draw_menu(ci: Node2D, main: Node) -> void:
 	for k in range(6, n):
 		var id: String = main.entries[k]
 		var on: bool = k == main.sel
-		var s: String = main._entry_text(id)[0] if id == "update" else NAMES[id]
+		var s: String = main.entry_text(id)[0] if id == "update" else NAMES[id]
 		var fs := 32 if n < 11 or s.length() < 14 else 25
 		var r := Rect2(place(k, n)[1] - 158, 988, 316, 68).grow(6 if on else 0)
 		_box(ci, Rect2(r.position + Vector2(4, 7), r.size), Color(0.1, 0.1, 0.25, 0.28), 16)
 		_box(ci, r, Color("ff3f92") if on else Color("2fae5d") if id == "update" else Color("fffdf6"), 16, 4, Color.WHITE if on else Color("2a2350"))
 		ink(ci, r.get_center(), s, fs, Color.WHITE if on or id == "update" else Color("2a2350"))
-	tape(ci, Vector2(960, 933), main._entry_text(main.entries[main.sel])[1] if main.entries[main.sel] != "quit" else "See you at the next race", 34)
+	tape(ci, Vector2(960, 933), main.entry_text(main.entries[main.sel])[1] if main.entries[main.sel] != "quit" else "See you at the next race", 34)
 	var at := place(main.sel, n)   # the button to press, on the corner of what is chosen
 	Hint.draw(ci, Vector2(at[1] + 214, 478 + at[0] * 378) if at[0] < 2 else Vector2(at[1] + 146, 992), main.hint_dev(), "ok", 74 if at[0] < 2 else 58, fmod(main.t, 1.2) > 0.9)
 	_box(ci, Rect2(10, 1022, 98, 46), Color("2a2350"), 12)   # on the left: the frame counter is on the right

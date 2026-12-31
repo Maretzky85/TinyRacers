@@ -34,10 +34,10 @@ func _new_lap() -> void:
 func step(dt: float) -> void:
 	t += dt
 	note_t += dt
-	var c: Car = race.cars[0]
+	var c: Car = race.racers[0].car
 	if tick % EVERY == 0: rec.append_array([snappedf(c.position.x, 0.1), snappedf(c.position.y, 0.1), snappedf(c.heading, 0.01)])
 	tick += 1
-	if race.prog[0] < base + lap * race.np: return
+	if race.racers[0].prog < base + lap * race.np: return
 	last = t
 	lap += 1
 	note_t = 0.0
@@ -45,7 +45,7 @@ func step(dt: float) -> void:
 		note = "FIRST LAP: %s" % clock(t) if not best.has(key) else "NEW BEST!  -%.2f s" % (float(best[key].t) - t)
 		best[key] = {"t": t, "p": rec}
 		Sfx.play("win", -5)
-		race._puff(c.position, 30, Color("ffcf3a"), 420)
+		race.puff(c.position, 30, Color("ffcf3a"), 420)
 		if keep:
 			DirAccess.make_dir_recursive_absolute("user://ghosts")
 			var f := FileAccess.open("user://ghosts/%s.json" % key, FileAccess.WRITE)

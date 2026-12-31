@@ -20,7 +20,7 @@ func _ready() -> void:
 	if spots.size() < 12:   # no street lamps here: little lanterns along the road
 		var side := 1.0
 		for k in range(0, race.np, 26):
-			spots.append(race.pts[k] + race._dir(k).orthogonal() * side * (float(race.trk.width) * 0.5 + 34.0))
+			spots.append(race.pts[k] + race.dir_at(k).orthogonal() * side * (float(race.trk.width) * 0.5 + 34.0))
 			side = -side
 		var l := Painter.make(self, _draw_lanterns, 3)
 		l.set_process(false)
@@ -51,11 +51,11 @@ func _texture(beam: bool) -> ImageTexture:
 
 func _process(_d: float) -> void:
 	for i in race.n:
-		var c: Car = race.cars[i]
-		heads[i].visible = c.alive and not race.away[i]
+		var c: Car = race.racers[i].car
+		heads[i].visible = c.alive and not race.racers[i].away
 		heads[i].position = c.position
 		heads[i].rotation = c.rotation
-		heads[i].color = Color.from_hsv(fmod(race.clock * 1.5, 1.0), 0.5, 1.0) if race.star_t[i] > 0.0 else Color("fff0c4")
+		heads[i].color = Color.from_hsv(fmod(race.clock * 1.5, 1.0), 0.5, 1.0) if race.racers[i].star_t > 0.0 else Color("fff0c4")
 	var mid: Vector2 = race.cam.position
 	var near: Array = []
 	for p in spots:

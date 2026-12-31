@@ -24,7 +24,7 @@ func setup() -> void:
 func _process(_dt: float) -> void:
 	if table == null: return
 	tick += 1
-	var v: Rect2 = race._view().grow(40.0)
+	var v: Rect2 = race.view().grow(40.0)
 	var next = null            # one piece ahead of time per frame
 	var best := INF
 	var wide := v.grow(400.0)
@@ -64,7 +64,7 @@ func _make(k: Vector2i) -> void:
 	made[k] = {"vp": vp, "used": tick}
 
 func _draw() -> void:
-	var v: Rect2 = race._view().grow(40.0)
+	var v: Rect2 = race.view().grow(40.0)
 	for k in made:
 		var box := Rect2(Vector2(k) * SIZE, Vector2(SIZE, SIZE))
 		if v.intersects(box): draw_texture_rect_region(made[k].vp.get_texture(), box, Rect2(Vector2.ONE * EDGE * res, Vector2.ONE * SIZE * res))

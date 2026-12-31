@@ -102,16 +102,16 @@ func _physics_process(dt: float) -> void:
 				elif Players.any_just("start") or Players.any_just("action"): _set_pause(false)
 			elif Players.any_just("start"): _set_pause(true)
 		"result":
-			if _choosing():
+			if choosing():
 				var s := Players.get_state(Players.roster[gp_who].dev)
 				if s.nx_just != 0:
 					gp_cur = posmod(gp_cur + int(s.nx_just), gp_pick.size())
 					Sfx.play("bump", -8)
 				if t > 1.0 and s.action_just or t > 20.0: _next()
 				elif _menu_just("back") and t > 1.0: _to_menu()
-			elif t > (1.6 if _finished() else 1.0) and _menu_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
+			elif t > (1.6 if finished() else 1.0) and _menu_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
 			elif _menu_just("back") and t > 1.0: _to_menu()
-			elif _finished() and _menu_just("start") and t > 1.0: _again_other()
+			elif finished() and _menu_just("start") and t > 1.0: _again_other()
 
 func _set_pause(p: bool) -> void:
 	paused = p
@@ -163,11 +163,11 @@ func _setup() -> void:
 			_enter_lobby(pending)
 			return
 
-func _teamed() -> bool:
+func teamed() -> bool:
 	return int(Opt.answers(pending).get("teams", 0)) == 1
 
 ## Everybody's team: humans as they picked, bots where somebody is missing.
-func _team_list() -> Array:
+func team_list() -> Array:
 	var out := joined.map(func(j): return int(j.team))
 	while out.size() < 4: out.append(0 if out.count(0) <= out.count(1) else 1)
 	return out
@@ -202,7 +202,7 @@ func _lobby() -> void:
 			else: _leave(me)
 			Sfx.play("splat", -8)
 		elif s.action_just:
-			if not me.ready and _teamed() and joined.filter(func(j): return j.ready and j.team == me.team).size() >= 2:
+			if not me.ready and teamed() and joined.filter(func(j): return j.ready and j.team == me.team).size() >= 2:
 				full_t = 2.5   # two are enough for one team
 				me.row = 4
 				Sfx.play("splat", -6)
@@ -222,18 +222,18 @@ func _lobby() -> void:
 					me.classic = mode == 3
 					me.princess = mode == 2
 					me.charm = mode == 1 or mode == 2
-				4 when _teamed(): me.team = 1 - int(me.team)
+				4 when teamed(): me.team = 1 - int(me.team)
 				4: total = clampi(total + int(s.nx_just), maxi(2, joined.size()), 4)
 			Sfx.play("bump", -6)
 	_colors()
 	if joined.size() > 0 and joined.all(func(j): return j.ready):
 		Players.roster = []
-		var side := _team_list()
+		var side := team_list()
 		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "princess": j.princess, "model": j.model, "hat": j.hat, "score": 0})
-		while not solo and Players.roster.size() < (4 if _teamed() else total): Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size(), "score": 0})
+		while not solo and Players.roster.size() < (4 if teamed() else total): Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size(), "score": 0})
 		for i in Players.roster.size(): Players.roster[i]["team"] = side[i]
 		Sfx.play("go")
-		if _teamed(): _go("versus")
+		if teamed(): _go("versus")
 		else: _choose(pending)
 
 ## 2 v 2: who is with whom, for some seconds or until somebody presses.
@@ -320,7 +320,7 @@ func _open_update() -> void:
 	_go("update")
 
 ## [title, lines, [[button, what it does]]]; the last button is also what B does.
-func _update_page() -> Array:
+func update_page() -> Array:
 	var u := Updater.me
 	var site := ["OPEN THE DOWNLOAD PAGE", func(): OS.shell_open(Updater.site)]
 	var have := "You have %s. Your tracks, wins and settings stay." % Updater.mine()
@@ -332,7 +332,7 @@ func _update_page() -> Array:
 
 func _update() -> void:
 	if t < 0.6: return   # a button meant for the menu is no answer
-	var b: Array = _update_page()[2]
+	var b: Array = update_page()[2]
 	for dev in _menu_devs():
 		var s := Players.get_state(dev)
 		if s.ny_just != 0:
@@ -526,7 +526,7 @@ func _on_finished(r: Array) -> void:
 			for i in r.size(): sum[Players.team(i)] += Players.roster[i].score
 			var ahead: int = 0 if sum[0] > sum[1] or sum[0] == sum[1] and Players.team(r[0]) == 0 else 1
 			ranking.sort_custom(func(a, b):
-				if _teamed() and Players.team(a) != Players.team(b): return Players.team(a) == ahead
+				if teamed() and Players.team(a) != Players.team(b): return Players.team(a) == ahead
 				return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else r.find(a) < r.find(b))
 	if gp and mix_pos < mix.size() - 1: _offer()
 	if (mix_pos < 0 or mix_pos == mix.size() - 1) and not Players.is_bot(ranking[0]): Opt.add_win(Players.NAMES[ranking[0]])
@@ -546,7 +546,7 @@ func _offer() -> void:
 	who.sort_custom(func(a, b): return Players.roster[a].score < Players.roster[b].score)
 	gp_who = who[0] if not who.is_empty() else 0
 
-func _choosing() -> bool:
+func choosing() -> bool:
 	return gp and mix_pos >= 0 and mix_pos < mix.size() - 1 and Opt.on("vote")
 
 func _drop_game() -> void:
@@ -564,7 +564,7 @@ func _next() -> void:
 	else: _rematch()
 
 ## That was the last game of the match, not one in the middle of a mix or Grand Prix.
-func _finished() -> bool:
+func finished() -> bool:
 	return mix_pos < 0 or mix_pos == mix.size() - 1
 
 ## The same game with the same players, cars, teams and rules. Without a player (tests) back to the menu.
@@ -614,7 +614,7 @@ func hint_dev() -> String:
 func ticks() -> float: return Time.get_ticks_msec() / 1000.0
 
 ## [title, the line next to it]
-func _entry_text(id: String) -> Array:
+func entry_text(id: String) -> Array:
 	var ttl := ""
 	var sub := ""
 	match id:

@@ -56,7 +56,7 @@ func tap(b: int) -> void:
 	Players.fake_down = {}
 	await wait(0.1)
 
-func menu_text() -> String: return m._entry_text("update")[0] if m.entries.has("update") else ""
+func menu_text() -> String: return m.entry_text("update")[0] if m.entries.has("update") else ""
 
 func rules() -> void:
 	for q in [["0.48", "0.47", true], ["0.47", "0.47", false], ["0.9", "0.48", false], ["1.0", "0.99", true], ["0.48.1", "0.48", true], ["0.48", "0.48.0", false], ["0.100", "0.99", true]]: check(Updater.newer(q[0], q[1]) == q[2], "newer %s %s" % [q[0], q[1]])
@@ -213,7 +213,7 @@ func _ready() -> void:
 	await fresh(false)
 	m._go("menu")
 	await until(func(): return m.state == "update", "asks for the next version")
-	check(m._update_page()[2][0][0] == "OPEN THE DOWNLOAD PAGE", "by hand")
+	check(m.update_page()[2][0][0] == "OPEN THE DOWNLOAD PAGE", "by hand")
 	up.start()
 	check(up.state == "offer", "and never tries to")
 	# the last word has tools/updater.sh: this program really quits now

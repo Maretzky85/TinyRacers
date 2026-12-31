@@ -58,8 +58,8 @@ func draw_setup(ci: Node2D, m: Node) -> void:
 func draw_lobby(ci: Node2D, m: Node) -> void:
 	_ground(ci)
 	var solo: bool = m.pending == "practice"
-	var sides: bool = m._teamed()
-	var who: Array = m._team_list()
+	var sides: bool = m.teamed()
+	var who: Array = m.team_list()
 	blocks(ci, Vector2(960, 72), "YOUR CAR" if solo else "WHO PLAYS", 84.0, m.t)
 	for i in 1 if solo else 4:
 		var r := Rect2(745 if solo else 60 + i * 455, 150, 430, 760)
@@ -259,7 +259,7 @@ func draw_pause(ci: Node2D, m: Node) -> void:
 # ---------------------------------------------------------------- update
 func draw_update(ci: Node2D, m: Node) -> void:
 	_ground(ci)
-	var p: Array = m._update_page()
+	var p: Array = m.update_page()
 	blocks(ci, Vector2(960, 80), "TINY RACERS", 84.0, m.t)
 	sheet(ci, Rect2(250, 170, 1420, 750), PAPER, INK, 5)
 	ink(ci, Vector2(960, 255), p[0], _fit(p[0], 72, 1300), PINK)
@@ -274,9 +274,9 @@ func draw_update(ci: Node2D, m: Node) -> void:
 # ---------------------------------------------------------------- results
 func draw_result(ci: Node2D, m: Node) -> void:
 	var ranking: Array = m.ranking
-	var last: bool = m._finished()
+	var last: bool = m.finished()
 	var win: int = ranking[0]
-	var team: bool = m._teamed() and (m.game_id != "bombtag" or last)
+	var team: bool = m.teamed() and (m.game_id != "bombtag" or last)
 	var champ: String = Players.TEAM_NAME[Players.team(win)] if team else Players.NAMES[win]
 	var again := [["ok", "PLAY AGAIN"], ["start", "change rules or teams"], ["back", "menu"]]
 	if last and Opt.on("podium"):
@@ -286,7 +286,7 @@ func draw_result(ci: Node2D, m: Node) -> void:
 		if m.t > 1.0: Hint.row(ci, Vector2(960, 1043), again, m.hint_dev(), 28)
 		return
 	_ground(ci)
-	var pick: bool = m._choosing()
+	var pick: bool = m.choosing()
 	var head: String = champ + (" WINS!" if last else " WINS RACE %d!" % (m.mix_pos + 1) if m.gp else " TAKES " + NAMES.get(m.game_id, "IT") + "!")
 	tape(ci, Vector2(960, 90), head, _fit(head, 84, 1500), Players.COLORS[win])
 	var order: Array = ranking.duplicate()

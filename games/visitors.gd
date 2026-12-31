@@ -1,8 +1,7 @@
-extends Node2D
+extends RaceAddon
 ## Two uninvited guests, both after whoever leads: a UFO (its beam lifts any car it catches and sets it down behind
 ## the last one, no heart lost) and a police car (one bump for the leader). Both can be dodged. racers.gd calls start/step/reset.
 const BEAM = 95.0
-var race
 var kind := ""
 var t := 0.0
 var p := Vector2.ZERO
@@ -17,31 +16,31 @@ func reset() -> void:
 	kind = ""
 
 func start(what: String) -> void:
-	var l: int = race._leader()
+	var l: int = race.leader()
 	if l < 0: return
 	kind = what
 	t = 0.0
 	v = Vector2.ZERO
 	beep = 0.0
-	if kind == "ufo": p = race.cars[l].position + Vector2(500, -900)
+	if kind == "ufo": p = race.racers[l].car.position + Vector2(500, -900)
 	else:
-		k = race.prog[l]
-		for i in race._alive(): k = mini(k, race.prog[i])
+		k = race.racers[l].prog
+		for i in race.alive(): k = mini(k, race.racers[i].prog)
 		k -= 12
 		p = race.pts[posmod(k, race.np)]
 
 func step(dt: float) -> void:
 	if kind == "": return
 	t += dt
-	var l: int = race._leader()
+	var l: int = race.leader()
 	if l < 0: return
-	var c: Car = race.cars[l]
+	var c: Car = race.racers[l].car
 	if kind == "ufo": _ufo(dt, c)
 	else: _police(dt, l, c)
 
 func _can(i: int) -> bool:
-	var c: Car = race.cars[i]
-	return c.alive and race.fall_t[i] <= 0.0 and race.alt[i] <= 0.0 and race.star_t[i] <= 0.0 and race.big_t[i] <= 0.0 and race.back_t[i] <= 0.0
+	var r: Racer = race.racers[i]
+	return r.present() and r.alt <= 0.0 and not r.untouchable() and r.back_t <= 0.0
 
 func _ufo(dt: float, c: Car) -> void:
 	if t < 2.3:   # follows, always a little late
@@ -51,18 +50,16 @@ func _ufo(dt: float, c: Car) -> void:
 	elif t - dt < 2.3:   # the beam stops and snaps up what is under it
 		var got := false
 		for i in race.n:
-			if not _can(i) or race.cars[i].position.distance_to(p) > BEAM: continue
-			if race.bubble[i] or Players.princess(i):
-				race._hit(i, 0.1)   # only pops the bubble
+			if not _can(i) or race.racers[i].car.position.distance_to(p) > BEAM: continue
+			if race.racers[i].bubble or Players.princess(i):
+				race.racers[i].hit(0.1)   # only pops the bubble
 				continue
 			got = true
-			race.away[i] = true
-			race.fall_t[i] = 1.3
-			race.cars[i].visible = false
-			race.pops.append({"pos": race._screen(p), "s": Players.NAMES[i] + " BEAMED UP!", "col": Players.COLORS[i], "t": 0.0})
-		race._puff(p, 24, Color("9dffb8"), 320)
+			race.racers[i].send_away(1.3)
+			race.say(p, Players.NAMES[i] + " BEAMED UP!", Players.COLORS[i])
+		race.puff(p, 24, Color("9dffb8"), 320)
 		Sfx.play("boost" if got else "pop", -2, 1.6)
-		if not got: race.pops.append({"pos": race._screen(p), "s": "MISSED!", "col": Color("9dffb8"), "t": 0.0})
+		if not got: race.say(p, "MISSED!", Color("9dffb8"))
 	elif t > 2.8:
 		v += Vector2(500, -2600) * dt
 		p += v * dt
@@ -76,17 +73,17 @@ func _police(dt: float, l: int, c: Car) -> void:
 	var here: Vector2 = race.pts[posmod(k, race.np)]
 	if p.distance_to(here) < 130.0: k += 1
 	var to: Vector2 = here
-	if k > race.prog[l] - 7: to = c.position
+	if k > race.racers[l].prog - 7: to = c.position
 	var sp := maxf(560.0, c.vel.length() * 1.32) if t < 8.0 else 120.0
 	v = v.lerp((to - p).normalized() * sp, 1.0 - exp(-5.5 * dt))
 	p += v * dt
 	if t < 8.0 and p.distance_to(c.position) < 52.0 and _can(l):
-		if race._hit(l, 0.8):
+		if race.racers[l].hit(0.8):
 			c.vel *= 0.5
-			race.pops.append({"pos": race._screen(p), "s": Players.NAMES[l] + " BUSTED!", "col": Players.COLORS[l], "t": 0.0})
+			race.say(p, Players.NAMES[l] + " BUSTED!", Players.COLORS[l])
 			Sfx.play("splat")
 		t = 8.0
-	if t > 10.5 or (t > 8.0 and not race._view().grow(100.0).has_point(p)): kind = ""
+	if t > 10.5 or (t > 8.0 and not race.view().grow(100.0).has_point(p)): kind = ""
 
 func _draw_it(ci: Node2D) -> void:
 	if kind == "ufo":
