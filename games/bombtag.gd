@@ -1,4 +1,4 @@
-extends Minigame
+extends ArenaGame
 ## BOMB TAG: toy cars on a serving tray. Whoever holds the bomb when it blows loses a life.
 const ARENA = Rect2(70, 175, 1780, 845)
 const CAR_SCALE = 1.4
@@ -22,17 +22,8 @@ const PERSONA = [
 	{"think": 0.26, "wobble": 0.30, "fear": 330.0, "dash": 0.8},
 	{"think": 0.17, "wobble": 0.16, "fear": 620.0, "dash": 0.35}]
 
-var world: Node2D
-var under: Node2D
-var top: Node2D
-var hud: Node2D
 var ps: Array = []
-var state := "count"
-var t := 0.0
 var left := PLAY
-var clock := 0.0
-var shake := 0.0
-var last_beep := -1
 var holder := -1
 var fuse := 0.0
 var fuse_len := 1.0
@@ -44,20 +35,17 @@ var in_t := 0.0
 var in_len := 1.0
 var from_i := -1               # who passed it last
 var from_t := 0.0
-var fx: Array = []
-var pops: Array = []
 var blast_t := 9.0
 var blast_pos := Vector2.ZERO
 var ranking: Array = []
 
 func _ready() -> void:
-	world = Node2D.new()
-	add_child(world)
-	_layer(world, -10, _draw_bg)
-	under = _layer(world, 1, _draw_under)
-	_layer(world, 2, _draw_obstacles)
-	top = _layer(world, 6, _draw_top)
-	hud = _layer(self, 20, _draw_hud)
+	build()
+	still(_draw_bg)
+	Painter.make(world, _draw_under, 1)
+	still(_draw_obstacles, 2)
+	Painter.make(world, _draw_top, 6)
+	Painter.make(self, _draw_hud, 20)
 	var pers := PERSONA.duplicate()
 	pers.shuffle()
 	for i in n:
@@ -74,43 +62,21 @@ func _ready() -> void:
 		ps.append({"car": car, "kb": Vector2.ZERO, "cd": 0.0, "dash": 0.0, "lives": LIVES + 2 * int(Players.princess(i)), "out_at": INF, "held": 0.0,
 			"hop": 0.0, "safe": 0.0, "think": 0.0, "goal": Vector2.RIGHT, "want": false, "per": pers[i % 4]})
 	Sfx.play_music("race")
+	count_down(INTRO)
 
-func _layer(parent: Node, z: int, f: Callable) -> Node2D:
-	var l := Node2D.new()
-	l.z_index = z
-	parent.add_child(l)
-	l.draw.connect(f.bind(l))
-	return l
+## A word above a car, clear of the edges and the HUD.
+func _say(p: Vector2, s: String, col: Color) -> void:
+	pop(Vector2(clampf(p.x, 230, 1690), maxf(p.y, 250)), s, col)
 
-func _physics_process(dt: float) -> void:
-	if over: return
-	var k := maxi(1, ceili(dt * 60.0 - 0.01))
-	for i in k:
-		_step(dt / k, i == 0)
-		if over: return
-	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	for l in [under, top, hud]: l.queue_redraw()
+func started() -> void:
+	_send_bomb(randi() % n, 0.9)
 
-func _step(dt: float, first: bool) -> void:
-	t += dt
-	clock += dt
+func step(dt: float) -> void:
 	blast_t += dt
-	shake = maxf(0.0, shake - shake * 6.0 * dt - 2.0 * dt)
-	_update_fx(dt)
 	match state:
-		"count":
-			var b := int(t / (INTRO / 3.0))
-			if b != last_beep and b < 3:
-				last_beep = b
-				Sfx.play("beep")
-			if t >= INTRO:
-				state = "play"
-				t = 0.0
-				Sfx.play("go")
-				_send_bomb(randi() % n, 0.9)
 		"play":
 			left = maxf(0.0, left - dt)
-			_update_cars(dt, first)
+			_update_cars(dt, true)
 			_update_bomb(dt)
 			if state == "play" and left <= 0.0: _end()
 		"end":
@@ -133,7 +99,7 @@ func _end() -> void:
 		return a < b)
 	Sfx.play("win")
 	for k in 50:
-		_puff(ps[ranking[0]].car.position, Vector2.from_angle(randf() * TAU) * randf_range(80, 480), randf_range(7, 14), Players.COLORS[ranking[0]].lightened(randf() * 0.5), 1.1)
+		puff(ps[ranking[0]].car.position, Vector2.from_angle(randf() * TAU) * randf_range(80, 480), randf_range(7, 14), Players.COLORS[ranking[0]].lightened(randf() * 0.5), 1.1)
 
 # ---------------------------------------------------------------- bomb
 func _send_bomb(to: int, delay: float) -> void:
@@ -159,7 +125,7 @@ func _update_bomb(dt: float) -> void:
 		beat = fmod(beat, 1.0)
 		var u := 1.0 - fuse / fuse_len
 		Sfx.play("beep", -9.0 + 7.0 * u, 0.75 + 0.8 * u)
-	if randf() < 0.6: _puff(_bomb_pos() + Vector2(24, -46), Vector2(randf_range(-60, 60), randf_range(-120, -20)), randf_range(3, 7), [Color("ffd23c"), Color("ff7a2e"), Color.WHITE].pick_random(), 0.3)
+	if randf() < 0.6: puff(_bomb_pos() + Vector2(24, -46), Vector2(randf_range(-60, 60), randf_range(-120, -20)), randf_range(3, 7), [Color("ffd23c"), Color("ff7a2e"), Color.WHITE].pick_random(), 0.3)
 	if fuse <= 0.0: _explode()
 
 func _tick_rate() -> float:          # beats per second: 1.4 -> 9, faster and faster
@@ -178,7 +144,7 @@ func _give(i: int) -> void:
 	holder = i
 	ps[i].think = 0.0
 	Sfx.play("pick", 0, 0.8)
-	pops.append({"pos": ps[i].car.position + Vector2(0, -120), "s": "%s HAS IT!" % Players.NAMES[i], "t": 0.0, "c": Players.COLORS[i].lightened(0.15)})
+	_say(ps[i].car.position + Vector2(0, -120), "%s HAS IT!" % Players.NAMES[i], Players.COLORS[i].lightened(0.15))
 
 func _explode() -> void:
 	var i := holder
@@ -196,8 +162,8 @@ func _explode() -> void:
 	p.kb = Vector2.from_angle(randf() * TAU) * 260.0
 	p.hop = 1.1
 	p.safe = 2.8
-	pops.append({"pos": car.position + Vector2(0, -70), "s": "BOOM!" if p.lives > 0 else "%s IS OUT!" % Players.NAMES[i], "t": 0.0, "c": Color("ffd23c")})
-	for k in 60: _puff(car.position, Vector2.from_angle(randf() * TAU) * randf_range(80, 700), randf_range(10, 30), [Color("ffd23c"), Color("ff7a2e"), Color("fff4dc"), Color("55505e")].pick_random(), randf_range(0.4, 0.9))
+	_say(car.position + Vector2(0, -70), "BOOM!" if p.lives > 0 else "%s IS OUT!" % Players.NAMES[i], Color("ffd23c"))
+	for k in 60: puff(car.position, Vector2.from_angle(randf() * TAU) * randf_range(80, 700), randf_range(10, 30), [Color("ffd23c"), Color("ff7a2e"), Color("fff4dc"), Color("55505e")].pick_random(), randf_range(0.4, 0.9))
 	for j in n:                       # the blast throws the others about, no harm done
 		if j == i: continue
 		var d: Vector2 = ps[j].car.position - car.position
@@ -225,7 +191,7 @@ func _bomb_pos() -> Vector2:
 	return Vector2(-500, -500)
 
 # ---------------------------------------------------------------- cars
-func _update_cars(dt: float, first: bool) -> void:
+func _update_cars(dt: float, playing: bool) -> void:
 	for i in n:
 		var p: Dictionary = ps[i]
 		var car: Car = p.car
@@ -239,14 +205,14 @@ func _update_cars(dt: float, first: bool) -> void:
 		if state == "play":
 			if Players.is_bot(i): inp = _bot(i, p, car, dt)
 			else: inp = Players.drive_input(i, car.heading)
-		if inp.item and p.cd <= 0.0 and car.spin_t <= 0.0 and (first or Players.is_bot(i)):
+		if inp.item and p.cd <= 0.0 and car.spin_t <= 0.0 and (playing or Players.is_bot(i)):
 			p.cd = DASH_CD
 			p.dash = 0.32
 			car.boost_t = 0.28
 			var f := Vector2.from_angle(car.heading)
 			car.vel = f * maxf(car.vel.dot(f) + 220.0, 560.0)
 			Sfx.play("boost", -7)
-		if p.dash > 0.0 and p.lives > 0: _puff(car.position - Vector2.from_angle(car.heading) * 34, Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf_range(7, 14), Players.COLORS[i].lightened(0.5), 0.3)
+		if p.dash > 0.0 and p.lives > 0: puff(car.position - Vector2.from_angle(car.heading) * 34, Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf_range(7, 14), Players.COLORS[i].lightened(0.5), 0.3)
 		car.max_speed = HOLDER_SPEED if holder == i else SPEED
 		car.drive(dt, inp.turn, inp.throttle)
 		car.position += p.kb * dt
@@ -268,13 +234,13 @@ func _respawn(p: Dictionary) -> void:
 		if d > bd:
 			bd = d
 			best = s
-	for k in 10: _puff(car.position, Vector2.from_angle(randf() * TAU) * 120, 12, Color(1, 1, 1, 0.8), 0.4)
+	for k in 10: puff(car.position, Vector2.from_angle(randf() * TAU) * 120, 12, Color(1, 1, 1, 0.8), 0.4)
 	car.position = best
 	car.vel = Vector2.ZERO
 	p.kb = Vector2.ZERO
 	car.heading = (ARENA.get_center() - best).angle()
 	Sfx.play("pop")
-	for k in 12: _puff(best, Vector2.from_angle(randf() * TAU) * 160, 12, Color(1, 1, 1, 0.8), 0.5)
+	for k in 12: puff(best, Vector2.from_angle(randf() * TAU) * 160, 12, Color(1, 1, 1, 0.8), 0.5)
 
 func _walls(p: Dictionary, car: Car) -> void:
 	var a := ARENA.position + Vector2(RAD, RAD)
@@ -294,7 +260,7 @@ func _walls(p: Dictionary, car: Car) -> void:
 		hit = maxf(hit, car.hit_static(o[0], o[0], o[1] + RAD - Car.RADIUS))
 	if hit > 260.0 and p.lives > 0:
 		Sfx.play("bump", -10, 1.3)
-		for k in 5: _puff(car.position, Vector2.from_angle(randf() * TAU) * 110, 8, Color("fff4dc"), 0.3)
+		for k in 5: puff(car.position, Vector2.from_angle(randf() * TAU) * 110, 8, Color("fff4dc"), 0.3)
 
 func _touch(a: int, b: int) -> void:
 	var A: Dictionary = ps[a]
@@ -318,7 +284,7 @@ func _touch(a: int, b: int) -> void:
 			B.kb += nn * rel * 0.25
 			shake = maxf(shake, clampf(rel / 130.0, 1.0, 6.0))
 			Sfx.play("bump", -5, randf_range(0.9, 1.1))
-			for k in 8: _puff((ca.position + cb.position) * 0.5, Vector2.from_angle(randf() * TAU) * 160, 9, Color("fff4dc"), 0.35)
+			for k in 8: puff((ca.position + cb.position) * 0.5, Vector2.from_angle(randf() * TAU) * 160, 9, Color("fff4dc"), 0.35)
 	if holder == a: _try_pass(a, b, nn)
 	elif holder == b: _try_pass(b, a, -nn)
 
@@ -392,18 +358,6 @@ func _round_obstacles(pos: Vector2, dir: Vector2) -> Vector2:
 	return dir
 
 # ---------------------------------------------------------------- effects
-func _puff(pos: Vector2, vel: Vector2, size: float, col: Color, life: float) -> void:
-	if fx.size() < 300: fx.append({"p": pos, "v": vel, "s": size, "c": col, "l": life, "m": life})
-
-func _update_fx(dt: float) -> void:
-	for f in fx:
-		f.l -= dt
-		f.p += f.v * dt
-		f.v *= exp(-3.0 * dt)
-	fx = fx.filter(func(f): return f.l > 0.0)
-	for q in pops: q.t += dt
-	pops = pops.filter(func(q): return q.t < 1.0)
-
 # ---------------------------------------------------------------- drawing
 func _box(ci: Node2D, r: Rect2, c: Color, rad: int, border := 0, bc := Color.WHITE) -> void:
 	var sb := StyleBoxFlat.new()
@@ -514,9 +468,7 @@ func _draw_top(ci: Node2D) -> void:
 		var u := blast_t / 0.45
 		ci.draw_circle(blast_pos, 60 + 270 * sqrt(u), Color(1, 0.8, 0.35, 0.65 * (1.0 - u)))
 		ci.draw_arc(blast_pos, 60 + 300 * sqrt(u), 0, TAU, 64, Color(1, 1, 1, 1.0 - u), 16 * (1.0 - u) + 2)
-	for f in fx:
-		var k: float = f.l / f.m
-		ci.draw_circle(f.p, f.s * (0.5 + 0.5 * k), Color(f.c, f.c.a * minf(1.0, k * 1.6)))
+	draw_puffs(ci)
 	for i in n:
 		var p: Dictionary = ps[i]
 		var pos: Vector2 = p.car.position
@@ -540,10 +492,7 @@ func _draw_top(ci: Node2D) -> void:
 		ci.draw_colored_polygon(pts, Color("ffd23c"))
 		pts.append(pts[0])
 		ci.draw_polyline(pts, Color("6b4300"), 5, true)
-	for q in pops:
-		var s: float = 60.0 * minf(1.0, 0.5 + q.t * 6.0) * (1.0 - maxf(0.0, q.t - 0.8) * 3.5)
-		var tp2: Vector2 = q.pos + Vector2(0, -50 * q.t)
-		text(ci, Vector2(clampf(tp2.x, 230, 1690), maxf(tp2.y, 200)), q.s, int(s), q.c)
+	draw_pops(ci)
 
 func _draw_hud(ci: Node2D) -> void:
 	var xs := [20, 412, 1108, 1500]
@@ -559,15 +508,12 @@ func _draw_hud(ci: Node2D) -> void:
 		else: text(ci, o + Vector2(280, 52), "OUT", 46, Color("a8a4b4"))
 	_box(ci, Rect2(810, 8, 280, 116), Color(0.08, 0.07, 0.12, 0.9), 22)
 	text(ci, Vector2(950, 64), str(ceili(left)), 92, Color("ff7a5e") if left < 10.0 else Color.WHITE)
-	var mid := ARENA.get_center()
+	draw_count(ci, ARENA.get_center())
 	if state == "count":
 		_box(ci, Rect2(410, 200, 1100, 190), Color(0.08, 0.07, 0.12, 0.93), 26, 7, Color("fff4e2"))
 		text(ci, Vector2(960, 257), "BOMB TAG", 78, Color("ffd23c"))
 		text(ci, Vector2(960, 343), "Touch someone to pass the bomb!  Button = DASH", 42)
-		var u := t / (INTRO / 3.0)
-		text(ci, mid, str(3 - mini(2, int(u))), int(230 - 70 * fposmod(u, 1.0)), Color("fff4e2"))
 	elif state == "play":
-		if t < 0.5: text(ci, mid, "GO!", int(200 - 300 * maxf(0.0, t - 0.25)), Color("7dff8c"))
 		if final_bomb and holder >= 0 and fuse_len - fuse < 1.6: text(ci, Vector2(960, 235), "LAST BOMB!", 92, Color("ff7a5e"))
 	elif state == "end" and t > 0.35:
 		var w: int = ranking[0]

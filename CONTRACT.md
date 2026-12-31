@@ -3,7 +3,7 @@ Godot 4.8, GDScript, 2D, GL Compatibility. 1920x1080 logical screen, viewed on a
 4 local players: one skilled, two occasional, one beginner. One stick + one button. Missing humans are bots.
 - Everything is drawn in code (`_draw`) and built in code; no image files, no .tscn files, no Godot physics.
 - Read players.gd, sfx.gd, car.gd, minigame.gd first. Do NOT edit them, nor any file you don't own.
-- A game is `games/<name>.gd`, `extends Minigame`, no class_name. Logic in `_physics_process(dt)`.
+- A game is `games/<name>.gd`, no class_name. On one screen: `extends ArenaGame` (games/arena_game.gd: 3-2-1, shake, puffs, floating texts, teams), logic in `step(dt)`. Anything else: `extends Minigame`, logic in `_physics_process(dt)`.
 - Human input: `Players.get_state(Players.roster[i].dev)` -> dir, action, action_just...; car steering: `Players.drive_input(i, heading)`.
   Bots: `Players.is_bot(i)`; write decent, beatable, imperfect bots.
 - Colours `Players.COLORS[i]`, names `Players.NAMES[i]`. Sounds `Sfx.play(name)`; music `Sfx.play_music(name)`.

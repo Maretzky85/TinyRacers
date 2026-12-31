@@ -1,4 +1,4 @@
-extends Minigame
+extends ArenaGame
 ## CAR FOOTBALL: two against two, or everybody for themselves with a goal on each side. One big ball. The button is a dash, which also shoots harder.
 ## A new kind of ball may come after every goal, the goal of the leading team grows, and the last seconds count double.
 const WIDE = Rect2(170, 170, 1580, 830)
@@ -31,7 +31,6 @@ var dash: Array[float] = []
 var goals_by: Array[int] = []
 var think: Array = []         # bots: wobble
 var goals: Array = [0, 0]     # per side: a team, or one player when it is all for all
-var teams := true
 var pitch := WIDE
 var ball := MID
 var bv := Vector2.ZERO
@@ -39,32 +38,23 @@ var kind := "foot"
 var roll := Vector2.ZERO      # for the pattern
 var touched: Array[int] = []  # who had the ball, last one first
 var slow_t := 0.0
-var state := "count"
-var t := 0.0
-var clock := 0.0
 var left := TIME
 var golden := false
-var last_beep := -1
 var last_team := 0
-var shake := 0.0
-var pops: Array = []
-var puffs: Array = []
-var world: Node2D
+
+func _init() -> void:
+	teams = true   # the menu paints its photo from a game that never starts
 
 func _ready() -> void:
-	teams = n == 4 and int(opts.get("teams", 1)) == 1
+	build(1)
+	burst_drag = 0.0
 	if not teams:
 		pitch = SQUARE
 		goals.resize(n)
 		goals.fill(0)
 	gifts = str(opts.get("presents", 1)) != "0"
 	wall.resize(goals.size())
-	world = Node2D.new()
-	add_child(world)
-	var lawn := Node2D.new()
-	lawn.z_index = -10
-	lawn.draw.connect(func(): _draw_pitch(lawn))
-	world.add_child(lawn)
+	still(_draw_pitch)
 	Painter.make(world, _draw_under, 0)
 	Painter.make(world, _draw_over, 6)
 	Painter.make(self, _draw_hud, 20)
@@ -114,9 +104,7 @@ func _goal_half(team: int) -> float:
 
 func _kickoff(k: String) -> void:
 	kind = k
-	state = "count"
-	t = 0.0
-	last_beep = -1
+	count_down(1.8)
 	ball = MID
 	bv = Vector2.ZERO
 	slow_t = 0.0
@@ -139,29 +127,10 @@ func _kickoff(k: String) -> void:
 		dash[i] = 0.0
 		power[i] = {}
 		size[i] = 1.0
-	if BALLS[k][3] != "": pops.append({"pos": Vector2(960, 330), "s": BALLS[k][3], "t": 0.0, "c": Color("ffe66b"), "size": 90})
+	if BALLS[k][3] != "": announce(Vector2(960, 330), BALLS[k][3], Color("ffe66b"), 90, 1.6)
 
-func _physics_process(dt: float) -> void:
-	if over: return
-	t += dt
-	clock += dt
-	shake = maxf(0.0, shake - shake * 7.0 * dt - 2.0 * dt)
-	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	for p in puffs:
-		p.t += dt
-		p.pos += p.vel * dt
-	puffs = puffs.filter(func(p): return p.t < p.life)
-	for p in pops: p.t += dt
-	pops = pops.filter(func(p): return p.t < 1.6)
+func step(dt: float) -> void:
 	match state:
-		"count":
-			var b := int(t / 0.6)
-			if b != last_beep and b < 3:
-				last_beep = b
-				Sfx.play("beep")
-			if t >= 1.8:
-				state = "play"
-				Sfx.play("go")
 		"play":
 			_play(dt)
 		"goal":
@@ -174,14 +143,14 @@ func _physics_process(dt: float) -> void:
 func _play(dt: float) -> void:
 	var was := left
 	left -= dt
-	if was > LATE and left <= LATE: pops.append({"pos": Vector2(960, 330), "s": "GOALS COUNT DOUBLE!", "t": 0.0, "c": Color("ff8a5c"), "size": 90})
+	if was > LATE and left <= LATE: announce(Vector2(960, 330), "GOALS COUNT DOUBLE!", Color("ff8a5c"), 90, 1.6)
 	if left < 5.0 and left > 0.0 and int(was) != int(left): Sfx.play("beep", -4, 1.3)
 	if left <= 0.0 and not golden:
 		if not _tied():
 			_end()
 			return
 		golden = true
-		pops.append({"pos": Vector2(960, 330), "s": "GOLDEN GOAL!", "t": 0.0, "c": Color("ffcf3a"), "size": 110})
+		announce(Vector2(960, 330), "GOLDEN GOAL!", Color("ffcf3a"), 110, 1.6)
 		Sfx.play("win", -6, 1.3)
 	if gifts: _gifts(dt)
 	_cars(dt)
@@ -189,7 +158,7 @@ func _play(dt: float) -> void:
 	# Nobody can get it out? Throw in a new one.
 	slow_t = slow_t + dt if ice <= 0.0 and bv.length() < 45.0 and ball.distance_to(MID) > 90.0 else 0.0
 	if slow_t > 4.0 or (golden and left < -45.0 and ball.distance_to(MID) > 90.0 and slow_t > 1.5):
-		_puff(ball, 16, Color.WHITE, 260)
+		burst(ball, 16, Color.WHITE, 260)
 		ball = MID
 		bv = Vector2.ZERO
 		slow_t = 0.0
@@ -280,8 +249,8 @@ func _take(i: int, what: String) -> void:
 		"tornado": storm = {"pos": cars[i].position, "t": 0.0, "by": i}
 		_: power[i][what] = g[1]
 	Sfx.play("pick")
-	_puff(cars[i].position, 14, Color(g[2]), 260)
-	pops.append({"pos": cars[i].position + Vector2(0, -60), "s": g[0], "t": 0.0, "c": Color(g[2]).lightened(0.2), "size": 48})
+	burst(cars[i].position, 14, Color(g[2]), 260)
+	announce(cars[i].position + Vector2(0, -60), g[0], Color(g[2]).lightened(0.2), 48, 1.6)
 
 func _icon(ci: Node2D, what: String, p: Vector2, s: float) -> void:
 	var col := Color(GIFTS[what][2])
@@ -358,7 +327,7 @@ func _cars(dt: float) -> void:
 			c.boost_t = 0.28
 			c.vel = Vector2.from_angle(c.heading) * maxf(c.vel.length(), 420.0)
 			Sfx.play("boost", -6, randf_range(0.95, 1.1))
-		if dash[i] > 0.0 and randf() < 0.6: _puff(c.position, 1, Players.COLORS[i].lightened(0.5), 40)
+		if dash[i] > 0.0 and randf() < 0.6: burst(c.position, 1, Players.COLORS[i].lightened(0.5), 40)
 		size[i] = move_toward(size[i], 1.8 if _has(i, "giant") else 1.0, 1.6 * dt)
 		c.scale = Vector2.ONE * 1.25 * size[i]
 		c.mass = size[i] * size[i]
@@ -375,7 +344,7 @@ func _cars(dt: float) -> void:
 			var hard := Car.collide(cars[a], cars[b], 1.0, (size[a] + size[b]) * 0.5)
 			if hard > 140.0:
 				Sfx.play("bump", clampf(hard / 120.0 - 10.0, -10.0, 0.0))
-				_puff((cars[a].position + cars[b].position) * 0.5, 5, Color("fff4dc"), 140)
+				burst((cars[a].position + cars[b].position) * 0.5, 5, Color("fff4dc"), 140)
 				for q in [[a, b], [b, a]]:   # a dash knocks an opponent about
 					if dash[q[0]] > 0.0 and _team(q[0]) != _team(q[1]) and hard > 330.0: cars[q[1]].spin(0.5)
 
@@ -472,7 +441,7 @@ func _move_ball(dt: float) -> void:
 		touched.push_front(i)
 		if kick > 160.0:
 			Sfx.play("bump", clampf(kick / 110.0 - 9.0, -9.0, 1.0), {"foot": 1.2, "beach": 0.8, "bowling": 0.6, "tennis": 1.5}[kind])
-			_puff(ball - nn * r, 5, Color.WHITE, 150)
+			burst(ball - nn * r, 5, Color.WHITE, 150)
 			if kick > 800.0: shake = maxf(shake, 7.0)
 	bv *= exp(-float(b[2]) * dt)
 	ball += bv * dt
@@ -518,9 +487,9 @@ func _goal(team: int) -> void:
 	var own := touched.size() > 0 and _team(touched[0]) != team
 	if who >= 0: goals_by[who] += worth
 	var s := "GOAL!" if own or who < 0 else "%s SCORES!" % Players.NAMES[who]
-	pops.append({"pos": Vector2(960, 420), "s": s + ("  x2" if worth == 2 else ""), "t": 0.0, "c": _col(team), "size": 120})
-	if own: pops.append({"pos": Vector2(960, 540), "s": "%s, WRONG GOAL!" % Players.NAMES[touched[0]], "t": 0.0, "c": Players.COLORS[touched[0]], "size": 56})
-	_puff(ball, 50, _col(team), 620)
+	announce(Vector2(960, 420), s + ("  x2" if worth == 2 else ""), _col(team), 120, 1.6)
+	if own: announce(Vector2(960, 540), "%s, WRONG GOAL!" % Players.NAMES[touched[0]], Players.COLORS[touched[0]], 56, 1.6)
+	burst(ball, 50, _col(team), 620)
 	shake = 16.0
 	Sfx.play("win", -3)
 	Sfx.play("boom", -9, 1.4)
@@ -540,17 +509,14 @@ func _goal_all(owner_: int, worth: int) -> void:
 		goals_by[who] += worth
 	last_team = who
 	var col: Color = Color.WHITE if who < 0 else Players.COLORS[who]
-	pops.append({"pos": Vector2(960, 420), "s": ("WRONG GOAL!" if who < 0 else "%s SCORES!" % Players.NAMES[who]) + ("  x2" if worth == 2 and who >= 0 else ""), "t": 0.0, "c": col, "size": 120})
-	pops.append({"pos": Vector2(960, 540), "s": "%s LETS IT IN" % Players.NAMES[owner_], "t": 0.0, "c": Players.COLORS[owner_], "size": 56})
-	_puff(ball, 50, col, 620)
+	announce(Vector2(960, 420), ("WRONG GOAL!" if who < 0 else "%s SCORES!" % Players.NAMES[who]) + ("  x2" if worth == 2 and who >= 0 else ""), col, 120, 1.6)
+	announce(Vector2(960, 540), "%s LETS IT IN" % Players.NAMES[owner_], Players.COLORS[owner_], 56, 1.6)
+	burst(ball, 50, col, 620)
 	shake = 16.0
 	Sfx.play("win", -3)
 	Sfx.play("boom", -9, 1.4)
 	state = "goal"
 	t = 0.0
-
-func _puff(p: Vector2, k: int, col: Color, sp: float) -> void:
-	for q in k: puffs.append({"pos": p, "vel": Vector2.from_angle(randf() * TAU) * randf_range(0.2, 1.0) * sp, "r": randf_range(6, 14), "t": 0.0, "life": randf_range(0.3, 0.8), "col": col.lightened(randf() * 0.4)})
 
 # ---------------------------------------------------------------- drawing
 func _outline(g: float) -> PackedVector2Array:
@@ -650,9 +616,7 @@ func _draw_ball(ci: Node2D) -> void:
 			ci.draw_circle(ball, r - 2.5, Color("d4ee3c"))
 			ci.draw_arc(ball + Vector2.from_angle(roll.x + roll.y) * r * 1.15, r * 0.85, roll.x + roll.y + PI * 0.68, roll.x + roll.y + PI * 1.32, 14, Color.WHITE, 4.0)
 	ci.draw_circle(ball + Vector2(-0.35, -0.4) * r, r * 0.22, Color(1, 1, 1, 0.45))
-	for p in puffs:
-		var f := clampf(1.0 - p.t / p.life, 0.0, 1.0)
-		ci.draw_circle(p.pos, p.r * f, Color(p.col, f))
+	draw_puffs(ci)
 	for i in n:
 		if Players.princess(i): Players.tiara(ci, cars[i].position + Vector2(0, -52.0 * size[i]))
 		if state == "count" or not Players.is_bot(i) and clock < 6.0: Minigame.text(ci, cars[i].position + Vector2(0, 88 if teams else 66), Players.NAMES[i], 26, Players.COLORS[i])
@@ -695,7 +659,7 @@ func _draw_hud(ci: Node2D) -> void:
 		Minigame.text(ci, Vector2(960 + s * 135, 47), str(goals[q]), 74, _col(q))
 	var hot := left < LATE
 	Minigame.text(ci, Vector2(960, 47), "GOLD" if golden else str(maxi(0, ceili(left))), 46 if golden else 60, Color("ffcf3a") if golden else Color("ff8a5c") if hot else Color.WHITE)
-	for p in pops: Minigame.text(ci, p.pos - Vector2(0, p.t * 20.0), p.s, p.size, p.c)
+	draw_pops(ci)
 	if state == "count" and clock < 2.0:
 		Minigame.text(ci, Vector2(960, 330), "CAR FOOTBALL", 120, Color("ffe66b"))
 		Minigame.text(ci, Vector2(960, 800), "Push the ball into the other goal. Button: dash and shoot" if teams else "Guard your own goal, score in any other. Button: dash and shoot", 46)
