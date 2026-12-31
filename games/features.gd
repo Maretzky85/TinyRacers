@@ -1,5 +1,5 @@
 extends RefCounted
-## Jumps, gaps and overpasses. decorate() adds them to a track from tracks.gd; the draw functions paint them.
+## Jumps, gaps and overpasses. tracks.gd adds them to every track; the draw functions paint them.
 ## jumps: {kind, pos (lip, centre), dir, gap (hole length in px), off (sideways), w (ramp or plank width), i (index), after (samples to clear it)}
 ##   plank also has style: "straight" | "diagonal" (off -> off2) | "twin" (two thin ones at +-off) | "slide" (moves sideways)
 ##   kind: "gap" = jump the hole, "ramp" = just for fun, "plank" = narrow ruler across a long hole, "bumps" = pencils across the road
@@ -25,10 +25,10 @@ static func _near(a: int, b: int, m: int) -> int:
 	var d := absi(posmod(a, m) - posmod(b, m))
 	return mini(d, m - d)
 
-static func decorate(t: Dictionary) -> Dictionary:
+## Last step of building a track, see tracks.gd: needs t.over, t.cuts, t.items and everything that lies about.
+static func add_jumps(t: Dictionary) -> void:
 	var pts: PackedVector2Array = t.pts
 	var m := pts.size()
-	t.over = _find_crossing(pts)
 	if not t.over.is_empty():
 		for mid in [t.over.mid, t.over.under]:
 			_clean(t, mid, DECK + 5)
@@ -71,7 +71,6 @@ static func decorate(t: Dictionary) -> Dictionary:
 				"w": {"ramp": 124.0, "plank": pl[1]}.get(kind, float(t.width) - 12.0)})
 			_clean(t, k + 8, 20)
 			break
-	return t
 
 ## Take puddles, item rows and things lying on the road out of the way.
 static func _clean(t: Dictionary, k: int, reach: int) -> void:
@@ -85,7 +84,8 @@ static func _clean(t: Dictionary, k: int, reach: int) -> void:
 			if o.a.distance_to(pts[posmod(k + s, m)]) < float(t.width) * 0.5 + float(o.r): return false
 		return true)
 
-static func _find_crossing(pts: PackedVector2Array) -> Dictionary:
+## Where the road crosses over itself, {} if it does not.
+static func crossing(pts: PackedVector2Array) -> Dictionary:
 	var m := pts.size()
 	for i in range(0, m, 2):
 		for j in range(i + 40, m - 2, 2):

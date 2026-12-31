@@ -15,9 +15,12 @@ var note_t := 9.0
 var base := 0                 # progress at the start line
 
 func setup() -> void:
-	key = (String(race.trk.name) + ("+cuts" if Opt.on("cuts") else "")).md5_text()
+	key = String(race.trk.key).md5_text()
 	if not best.has(key):
-		var j = JSON.parse_string(FileAccess.get_file_as_string("user://ghosts/%s.json" % key)) if FileAccess.file_exists("user://ghosts/%s.json" % key) else null
+		var f := "user://ghosts/%s.json" % key
+		if race.trk.own and not FileAccess.file_exists(f) and race.Tracks.names().count(race.trk.name) == 1:   # up to 0.5 they were kept by name
+			f = "user://ghosts/%s.json" % (String(race.trk.name) + ("+cuts" if String(race.trk.key).ends_with("+cuts") else "")).md5_text()
+		var j = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else null
 		if j is Dictionary and j.get("p") is Array and float(j.get("t", 0)) > 1.0 and j.p.size() >= 6: best[key] = {"t": float(j.t), "p": j.p}
 	Painter.make(self, _draw_ghost, 2)
 

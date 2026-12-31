@@ -4,6 +4,9 @@ Godot 4.8, GDScript, 2D, GL Compatibility. 1920x1080 logical screen, viewed on a
 - Everything is drawn in code (`_draw`) and built in code; no image files, no .tscn files, no Godot physics.
 - Read players.gd, sfx.gd, car.gd, minigame.gd first. Do NOT edit them, nor any file you don't own.
 - A game is `games/<name>.gd`, no class_name. On one screen: `extends ArenaGame` (games/arena_game.gd: 3-2-1, shake, puffs, floating texts, teams), logic in `step(dt)`. Anything else: `extends Minigame`, logic in `_physics_process(dt)`.
+- The menu's photo of an ArenaGame is painted by the game itself: `photo_view()`, `draw_photo(ci)`, `draw_toys(ci, base, t)`. It is made but never started then: no `_ready`, `n` = 0.
+- A track comes finished from `Tracks.get_track(i)`; `games/track_picture.gd` paints all of it.
+- A menu screen is one file in `menus/` (`extends MenuScreen`: `open()`, `step(dt)`, `draw(ci)`) and one line in `main.gd`. Who plays is in `lobby.gd`, which knows no screens.
 - Human input: `Players.get_state(Players.roster[i].dev)` -> dir, action, action_just...; car steering: `Players.drive_input(i, heading)`.
   Bots: `Players.is_bot(i)`; write decent, beatable, imperfect bots.
 - Colours `Players.COLORS[i]`, names `Players.NAMES[i]`. Sounds `Sfx.play(name)`; music `Sfx.play_music(name)`.

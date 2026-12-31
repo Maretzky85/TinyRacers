@@ -28,6 +28,14 @@ static func shadow(ci: CanvasItem, m: int) -> void:
 		"bus": box(ci, Rect2(-34, -17, 68, 34), c, 6)
 		_: box(ci, Rect2(-29, -16, 58, 32), c, 8)
 
+## A toy car on a photo: i = colour, base = from the photo's world to the screen.
+static func toy(ci: CanvasItem, base: Transform2D, p: Vector2, ang: float, s: float, i: int, t: float, model := -1) -> void:
+	var col := Color(Players.PALETTE[i][1])
+	var m: int = [0, 2, 3, 4][i % 4] if model < 0 else model
+	ci.draw_set_transform_matrix(base * Transform2D(ang, Vector2.ONE * s, 0.0, p))
+	shadow(ci, m)
+	draw(ci, m, col, t)
+
 static func draw(ci: CanvasItem, m: int, col: Color, t := 0.0) -> void:
 	var dark := col.darkened(0.35)
 	var hi := col.lightened(0.18)

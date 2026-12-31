@@ -56,7 +56,7 @@ func tap(b: int) -> void:
 	Players.fake_down = {}
 	await wait(0.1)
 
-func menu_text() -> String: return m.entry_text("update")[0] if m.entries.has("update") else ""
+func menu_text() -> String: return m.screens.menu.update_line() if m.screens.menu.entries.has("update") else ""
 
 func rules() -> void:
 	for q in [["0.48", "0.47", true], ["0.47", "0.47", false], ["0.9", "0.48", false], ["1.0", "0.99", true], ["0.48.1", "0.48", true], ["0.48", "0.48.0", false], ["0.100", "0.99", true]]: check(Updater.newer(q[0], q[1]) == q[2], "newer %s %s" % [q[0], q[1]])
@@ -102,25 +102,25 @@ func _ready() -> void:
 	Opt.values.updates = true
 	# found during a race: not a word until the menu
 	m.chooser = "pad0"
-	m._enter_lobby("racers")
-	for j in m.joined: j.ready = true
+	m.enter_lobby("racers")
+	for j in m.lobby.joined: j.ready = true
 	await wait(0.4)
 	check(m.state == "play", "a race runs")
 	up.wait = 0.0
 	await until(func(): return up.state == "offer", "found while racing")
 	await wait(2.0)
 	check(m.state == "play" and not up.asked, "never asks during a race")
-	m._set_pause(true)
+	m.pause(true)
 	await wait(1.4)
 	check(m.state == "play" and m.paused and not up.asked, "nor in the pause")
-	m._set_pause(false)
+	m.pause(false)
 	m._on_finished([0, 1, 2, 3])
 	await wait(1.4)
 	check(m.state == "result" and not up.asked, "nor over the result")
-	m._enter_setup("racers")
+	m.enter_setup("racers")
 	await wait(1.4)
 	check(m.state == "setup" and not up.asked, "nor before the next race")
-	m._to_menu()
+	m.to_menu()
 	Players.fake_down = {0: [JOY_BUTTON_DPAD_DOWN]}
 	await wait(1.6)
 	check(m.state == "menu", "not while somebody is choosing")
@@ -135,19 +135,19 @@ func _ready() -> void:
 	await fresh()
 	await wait(2.0)
 	check(m.state == "menu" and up.state == "offer" and menu_text() == "UPDATE", "does not ask again after a new start")
-	m.sel = m.entries.size() - 1
+	m.screens.menu.sel = m.screens.menu.entries.size() - 1
 	Opt.values.updates = false
 	await wait(0.1)
-	check(menu_text() == "" and m.entries[m.sel] == "quit", "switched off: the line goes, the choice stays")
+	check(menu_text() == "" and m.screens.menu.entries[m.screens.menu.sel] == "quit", "switched off: the line goes, the choice stays")
 	Opt.values.updates = true
 	await wait(0.1)
-	check(m.entries[m.sel] == "quit", "and back")
+	check(m.screens.menu.entries[m.screens.menu.sel] == "quit", "and back")
 	await tap(JOY_BUTTON_DPAD_LEFT)
-	check(m.entries[m.sel] == "update", "the line can be reached")
+	check(m.screens.menu.entries[m.screens.menu.sel] == "update", "the line can be reached")
 	await tap(A)
 	await wait(0.7)
 	await tap(JOY_BUTTON_DPAD_DOWN)
-	check(m.update_sel == 1, "down: the second button")
+	check(m.screens.update.sel == 1, "down: the second button")
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(A)
 	await until(func(): return up.state == "ready", "fetched, is " + up.state)
@@ -158,7 +158,7 @@ func _ready() -> void:
 	up.launch = func(f): ran.append(f); return true
 	up.quit = func(): ran.append("quit")
 	await wait(0.1)
-	m.sel = m.entries.find("update")
+	m.screens.menu.sel = m.screens.menu.entries.find("update")
 	await tap(A)
 	await wait(0.7)
 	await tap(A)
@@ -211,9 +211,9 @@ func _ready() -> void:
 	DirAccess.remove_absolute(game + ".new")
 	# a copy that cannot replace itself
 	await fresh(false)
-	m._go("menu")
+	m.go("menu")
 	await until(func(): return m.state == "update", "asks for the next version")
-	check(m.update_page()[2][0][0] == "OPEN THE DOWNLOAD PAGE", "by hand")
+	check(m.screens.update.page()[2][0][0] == "OPEN THE DOWNLOAD PAGE", "by hand")
 	up.start()
 	check(up.state == "offer", "and never tries to")
 	# the last word has tools/updater.sh: this program really quits now

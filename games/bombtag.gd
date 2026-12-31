@@ -521,3 +521,21 @@ func _draw_hud(ci: Node2D) -> void:
 		var tie: bool = n > 1 and ps[ranking[0]].lives == ps[ranking[1]].lives
 		text(ci, Vector2(960, 275 if tie else 305), "%s WINS!" % Players.NAMES[w], 110, Players.COLORS[w].lightened(0.1))
 		if tie: text(ci, Vector2(960, 375), "Tie on lives: held the bomb for less time", 42)
+
+# ---------------------------------------------------------------- the menu's photo, see arena_game.gd
+func photo_view() -> Array: return [Vector2(960, 600), 860.0]
+
+func draw_photo(ci: Node2D) -> void:
+	_draw_bg(ci)
+	_draw_obstacles(ci)
+
+func draw_toys(ci: Node2D, base: Transform2D, t: float) -> void:
+	for k in 4:
+		var p: Vector2 = [Vector2(790, 690), Vector2(730, 460), Vector2(1140, 450), Vector2(1180, 730)][k] + Vector2(30 * sin(t * 1.4 + k), 20 * cos(t * 1.8 + k * 2.0))
+		if k == 0:
+			ci.draw_set_transform_matrix(base)
+			ci.draw_circle(p, 100 + 16 * sin(t * 9.0), Color(1, 0.25, 0.1, 0.35))
+		CarModels.toy(ci, base, p, 0.4 + 0.3 * sin(t) if k == 0 else (p - Vector2(790, 690)).angle(), 1.8, k, t)
+		if k == 0:
+			ci.draw_set_transform_matrix(base)
+			_draw_bomb(ci, p + Vector2(0, -62 - 6 * absf(sin(t * 6.0))), 1.5, 0.5 + 0.5 * sin(t * 9.0))

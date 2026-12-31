@@ -8,10 +8,10 @@ Check with `tools/check.sh [on=id]`, then look at screenshots before committing.
 
 ## Done
 - 2 v 2: who is with whom, on the cars screen, before the start, and as a sun or moon on every car
-- All screens on the breakfast table (screens.gd); buttons are drawn as pictures that follow every pad's own buttons (hint.gd); version number in the menu. Look at them with tools/uikeys (PADS=2 for pretend pads)
-- New main menu and race menu (menu_art.gd): photos of the games on the breakfast table, painted by the games' own drawing code; every track shows its real picture
+- All screens on the breakfast table (menus/, one file per screen, drawn with menu_art.gd); buttons are drawn as pictures that follow every pad's own buttons (hint.gd); version number in the menu. Look at them with tools/uikeys (PADS=2 for pretend pads)
+- New main menu and race menu (menus/home.gd, menus/race.gd): photos of the games on the breakfast table, painted by the games' own drawing code; every track shows its real picture
 - Updater, `updater.gd` (as in Final Invoice): reads latest.json of the site, asks in the menu only, fetches while you play, swaps its own file and restarts. Finished builds only; EXTRAS: NEW VERSIONS. Test: tools/updater.sh. Never rename the files or latest.json on the site without changing `Updater.read()`: every version out there depends on them.
-- CONTROLLERS screen: every pad has its own buttons, saved per controller (controllers.gd, Players.keys)
+- CONTROLLERS screen: every pad has its own buttons, saved per controller (menus/pads.gd, Players.keys)
 - Only the first player works the menus; the next one if that controller is off
 - Driving style PRINCESS: flies over holes and steers easily in Racers; wings once per match in Sumo, aimed shots in Football
 - BIG: Balloon battle: needle in front, three balloons behind; nobody is ever out

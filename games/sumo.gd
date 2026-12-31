@@ -782,3 +782,16 @@ func _draw_hud(ci: Node2D) -> void:
 			var tie: bool = final and n > 1 and not teams and ps[ranking[0]].pts == ps[ranking[1]].pts
 			text(ci, Vector2(960, 88 if tie else 112), "%s WINS%s" % [Players.TEAM_NAME[Players.team(w)] if teams else Players.NAMES[w], "!" if final else " ROUND %d" % round_no], 100 if final else 84, Players.TEAM_COL[Players.team(w)] if teams else Players.COLORS[w].lightened(0.1))
 			if tie: text(ci, Vector2(960, 172), "Tie on points: best last round decides", 40)
+
+# ---------------------------------------------------------------- the menu's photo, see arena_game.gd
+func photo_view() -> Array: return [Vector2(960, 560), 1180.0]
+
+func draw_photo(ci: Node2D) -> void:
+	_draw_bg(ci)
+	_draw_cake(ci)
+
+func draw_toys(ci: Node2D, base: Transform2D, t: float) -> void:
+	for k in 4:
+		var a := k * TAU / 4.0 + 0.5 + t * 0.35
+		var r := 185.0 + 60.0 * sin(t * 1.9 + k * 1.6)
+		CarModels.toy(ci, base, C + Vector2.from_angle(a) * r * Vector2(1.35, 0.85), a + PI + 0.35, 2.1, k, t)

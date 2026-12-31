@@ -3,9 +3,7 @@ extends Node2D
 ## main.gd sets `theme` before add_child and listens to `done` ("" = left without a track, else the saved file).
 signal done(path: String)
 const Tracks = preload("res://games/tracks.gd")
-const Features = preload("res://games/features.gd")
-const TrackArt = preload("res://games/track_art.gd")
-const Nature = preload("res://games/nature.gd")
+const TrackPicture = preload("res://games/track_picture.gd")
 const THEMES = ["breakfast", "workshop", "christmas", "desk", "garden", "darkroom", "kids", "bath", "pool"]
 const LABELS = {"breakfast": "BREAKFAST TABLE", "workshop": "WORKSHOP", "christmas": "CHRISTMAS", "desk": "DESK", "garden": "GARDEN", "darkroom": "DARKROOM", "kids": "KIDS' ROOM", "bath": "BATHROOM", "pool": "POOL TABLE"}
 const LOOK = {   # table, road, edge
@@ -42,7 +40,7 @@ var ghost: PackedVector2Array = []
 var note := ""
 var note_t := 0.0
 var def := {}
-var preview: Node2D
+var preview: TrackPicture
 var state := "drive"       # drive | show
 var t := 0.0
 var script_path: PackedVector2Array = []   # tools only: drive along these points
@@ -201,20 +199,9 @@ func _finish() -> void:
 	trail.append_array(ghost)
 	var cp: Array = []
 	for k in range(0, trail.size() - 5, 9): cp.append([roundi(trail[k].x), roundi(trail[k].y)])
-	def = {"name": "%s %s" % [WORDS[0].pick_random(), WORDS[1].pick_random()], "theme": theme, "cp": cp, "rng": randi() % 100000}
-	var trk := Features.decorate(Tracks.build_own(def))
-	preview = Node2D.new()
-	var art := TrackArt.new()
-	art.track = trk
-	preview.add_child(art)
-	if Nature.wanted(trk):
-		var nat := Nature.new()
-		nat.track = trk
-		preview.add_child(nat)
-	for f in [Features.draw_jumps, Features.draw_deck_shadow, Features.draw_deck]:
-		var l := Node2D.new()
-		l.draw.connect(func(): f.call(l, trk))
-		preview.add_child(l)
+	def = {"name": _new_name(), "theme": theme, "cp": cp, "rng": randi() % 100000}
+	preview = TrackPicture.new()
+	preview.track = Tracks.build_own(def)
 	add_child(preview)
 	state = "show"
 	cam.zoom = Vector2.ONE * 0.305
@@ -288,3 +275,12 @@ func _draw_hud(ci: Node2D) -> void:
 	if humans.size() > 1 and Opt.on("relay"):
 		Minigame.text(ci, Vector2(1640, 48), "%s  %d" % [Players.NAMES[who], ceili(pen_t)], 54, Players.COLORS[who])
 	if note_t > 0.0: Minigame.text(ci, Vector2(960, 540), note, 110, Color("ffe66b"))
+
+## Two words that no other track has, so that nobody mixes them up.
+func _new_name() -> String:
+	var used := Tracks.names()
+	var out := ""
+	for k in 50:
+		out = "%s %s" % [WORDS[0].pick_random(), WORDS[1].pick_random()]
+		if not used.has(out): break
+	return out

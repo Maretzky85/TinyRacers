@@ -18,21 +18,21 @@ func _ready() -> void:
 	add_child(m)
 	await frames(5)
 	m.chooser = "pad0"
-	m._enter_lobby("sumo")
-	if m.state == "setup": m._go("lobby")
-	m._join("pad1")
-	m._join("pad2")
-	m.joined[1].model = 5
+	m.enter_lobby("sumo")
+	if m.state == "setup": m.go("lobby")
+	m.lobby.join("pad1")
+	m.lobby.join("pad2")
+	m.lobby.joined[1].model = 5
 	await frames(20)
-	ok("three players", m.joined.size() == 3)
+	ok("three players", m.lobby.joined.size() == 3)
 	Players.fake = [0, 2]
 	await frames(3)
-	ok("place is free again", m.joined.size() == 2)
+	ok("place is free again", m.lobby.joined.size() == 2)
 	Players.fake = [0, 1, 2]
 	await frames(3)
-	m._join("pad1")
-	ok("car remembered", m.joined[2].model == 5)
-	for j in m.joined: j.ready = true
+	m.lobby.join("pad1")
+	ok("car remembered", m.lobby.joined[2].model == 5)
+	for j in m.lobby.joined: j.ready = true
 	await frames(3)
 	ok("game runs", m.state == "play")
 	var r: Array = Players.roster
@@ -50,16 +50,16 @@ func _ready() -> void:
 	Players.fake = []
 	await frames(3)
 	ok("all gone, all bots", r.all(func(q): return q.dev == "bot"))
-	m._to_menu()
-	m._enter_lobby("sumo")
-	if m.state == "setup": m._go("lobby")
+	m.to_menu()
+	m.enter_lobby("sumo")
+	if m.state == "setup": m.go("lobby")
 	await frames(20)
-	ok("nobody left: out of the lobby", m.state != "lobby" and m.joined.is_empty())
+	ok("nobody left: out of the lobby", m.state != "lobby" and m.lobby.joined.is_empty())
 	# buttons: every pad its own
 	Players.fake = [0, 1]
 	await frames(3)
-	m._to_menu()
-	m.sel = m.entries.find("pads")
+	m.to_menu()
+	m.screens.menu.sel = m.screens.menu.entries.find("pads")
 	await frames(20)
 	await tap(0, 0)
 	ok("screen opens", m.state == "pads")
@@ -88,7 +88,7 @@ func _ready() -> void:
 	m.chooser = "pad0"
 	await tap(0, 0)
 	ok("swapped back button closes", m.state == "menu")
-	m.sel = 0
+	m.screens.menu.sel = 0
 	await frames(20)
 	await tap(0, 1)
 	ok("swapped OK button works", m.state == "race")

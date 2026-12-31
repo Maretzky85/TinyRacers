@@ -12,7 +12,7 @@ func _ready() -> void:
 	var dir := ""
 	for x in a:
 		if x.begins_with("shots="): dir = x.substr(6)
-	m._choose("gp" if a.has("gp") else "mix")
+	m.start("gp" if a.has("gp") else "mix")
 	print("MIX ", m.series.games)
 	var seen := ""
 	while true:

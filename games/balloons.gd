@@ -336,3 +336,23 @@ func _draw_hud(ci: Node2D) -> void:
 	elif state == "end":
 		var w: int = ranking[0]
 		Minigame.text(ci, Vector2(960, 420), (Players.TEAM_NAME[Players.team(w)] if teams else Players.NAMES[w]) + " WINS!", 140, Players.TEAM_COL[Players.team(w)] if teams else Players.COLORS[w])
+
+# ---------------------------------------------------------------- the menu's photo, see arena_game.gd
+func photo_view() -> Array: return [Vector2(960, 600), 900.0]
+
+func draw_photo(ci: Node2D) -> void:
+	_draw_table(ci)
+
+func draw_toys(ci: Node2D, base: Transform2D, t: float) -> void:
+	for k in 4:
+		var p: Vector2 = [Vector2(740, 500), Vector2(1160, 675), Vector2(1170, 500), Vector2(765, 680)][k] + Vector2(26 * sin(t * 1.3 + k), 20 * cos(t * 1.1 + k * 2.0))
+		var a := (Vector2(960, 600) - p).angle() + 0.3 * sin(t + k)
+		var fwd := Vector2.from_angle(a)
+		ci.draw_set_transform_matrix(base)
+		for q in 3:
+			var b := p - fwd * 118.0 + fwd.orthogonal() * (q - 1) * 56.0 + Vector2(0, 7 * sin(t * 2.6 + q + k)) - fwd * (22.0 if q == 1 else 0.0)
+			ci.draw_line(p - fwd * 34.0, b, Color(0.25, 0.2, 0.3, 0.7), 3.0)
+			_balloon(ci, b, 30.0, Color(Players.PALETTE[k][1]))
+		ci.draw_line(p + fwd * 40.0, p + fwd * 95.0, Color("4a4c56"), 14.0)
+		ci.draw_line(p + fwd * 40.0, p + fwd * 95.0, Color.WHITE, 6.0)
+		CarModels.toy(ci, base, p, a, 1.75, k, t)

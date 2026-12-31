@@ -18,11 +18,11 @@ func _ready() -> void:
 	add_child(m)
 	for id in ["sumo", "gp", "racers", "mix"]:
 		m.chooser = "kb1"
-		m._enter_setup(id)
+		m.enter_setup(id)
 		Opt.setup[id + ".teams"] = 1
-		m._enter_lobby(id)
-		m.joined[0].team = 1
-		m.joined[0].ready = true
+		m.enter_lobby(id)
+		m.lobby.joined[0].team = 1
+		m.lobby.joined[0].ready = true
 		await get_tree().create_timer(0.4).timeout
 		ok(id + " says who is with whom", m.state == "versus")
 		await get_tree().create_timer(0.4).timeout
@@ -44,21 +44,21 @@ func _ready() -> void:
 		ok(id + " rules", m.state == "setup")
 	# only the first player moves the menu; the next one when that controller is off
 	Players.fake = [0]
-	m._to_menu()
-	m.joined = []
-	m._join("kb2")
-	m._join("kb1")
+	m.to_menu()
+	m.lobby.joined = []
+	m.lobby.join("kb2")
+	m.lobby.join("kb1")
 	await get_tree().create_timer(0.4).timeout
-	m.sel = 0
+	m.screens.menu.sel = 0
 	await press(KEY_DOWN)
-	ok("second player cannot move the menu", m.sel == 0)
+	ok("second player cannot move the menu", m.screens.menu.sel == 0)
 	await press(KEY_S)
-	ok("first player can", m.sel == 3)
-	m.joined[0].dev = "pad5"
+	ok("first player can", m.screens.menu.sel == 3)
+	m.lobby.joined[0].dev = "pad5"
 	await press(KEY_DOWN)
-	ok("first one gone, second takes over", m.sel == 6)
-	m.joined = []
+	ok("first one gone, second takes over", m.screens.menu.sel == 6)
+	m.lobby.joined = []
 	await press(KEY_S)
-	ok("nobody has joined: anybody", m.sel == 0)
+	ok("nobody has joined: anybody", m.screens.menu.sel == 0)
 	print("AGAINTEST OK" if bad == 0 else "AGAINTEST FAILED")
 	get_tree().quit()

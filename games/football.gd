@@ -42,9 +42,6 @@ var left := TIME
 var golden := false
 var last_team := 0
 
-func _init() -> void:
-	teams = true   # the menu paints its photo from a game that never starts
-
 func _ready() -> void:
 	build(1)
 	burst_drag = 0.0
@@ -663,3 +660,20 @@ func _draw_hud(ci: Node2D) -> void:
 	if state == "count" and clock < 2.0:
 		Minigame.text(ci, Vector2(960, 330), "CAR FOOTBALL", 120, Color("ffe66b"))
 		Minigame.text(ci, Vector2(960, 800), "Push the ball into the other goal. Button: dash and shoot" if teams else "Guard your own goal, score in any other. Button: dash and shoot", 46)
+
+# ---------------------------------------------------------------- the menu's photo, see arena_game.gd
+func photo_view() -> Array: return [Vector2(500, 585), 860.0]
+
+func draw_photo(ci: Node2D) -> void:
+	teams = true
+	_draw_pitch(ci)
+	_draw_under(ci)
+
+func draw_toys(ci: Node2D, base: Transform2D, t: float) -> void:
+	ball = Vector2(420 + 70 * sin(t * 1.3), 580 + 46 * sin(t * 2.1))
+	roll = Vector2(t * 2.0 * cos(t * 1.3), 0.8 * cos(t * 2.1))
+	ci.draw_set_transform_matrix(base)
+	_draw_ball(ci)
+	for k in 4:
+		var p: Vector2 = [Vector2(560, 470), Vector2(270, 560), Vector2(610, 700), Vector2(790, 560)][k] + Vector2(24 * sin(t * 1.5 + k), 18 * cos(t * 1.2 + k * 2.0))
+		CarModels.toy(ci, base, p, (ball - p).angle(), 1.7, k, t)

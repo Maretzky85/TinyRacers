@@ -22,6 +22,14 @@ func counting(_dt: float) -> void: pass
 ## GO!
 func started() -> void: pass
 
+# The menu shows a photo of every game. It is painted by a game that was made but never started: no _ready, n = 0.
+## Which part of the world is on it: [middle, width]
+func photo_view() -> Array: return [Vector2(960, 540), 1920.0]
+## What stands still on it, painted once.
+func draw_photo(_ci: Node2D) -> void: pass
+## What moves on it. base = from the game's world to the screen, t stands still unless the photo is chosen.
+func draw_toys(_ci: Node2D, _base: Transform2D, _t: float) -> void: pass
+
 func build(teams_by_default := 0) -> void:
 	teams = n == 4 and int(opts.get("teams", teams_by_default)) == 1
 	world = Node2D.new()

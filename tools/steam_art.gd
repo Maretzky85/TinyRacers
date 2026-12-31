@@ -88,7 +88,7 @@ func _cars(ci: Node2D, list: Array) -> void:
 	for q in list:
 		var d := Vector2.from_angle(q[2])
 		for k in 5: ci.draw_circle(Vector2(q[0], q[1]) - d * q[3] * (24.0 + k * 5.0) + d.orthogonal() * (9.0 * sin(k * 2.4)), q[3] * (4.5 - k * 0.6), Color(1, 0.96, 0.88, 0.5 - k * 0.08))
-	for q in list: _car(ci, Transform2D(), Vector2(q[0], q[1]), q[2], q[3], q[4], 0.0, q[5])
+	for q in list: CarModels.toy(ci, Transform2D(), Vector2(q[0], q[1]), q[2], q[3], q[4], 0.0, q[5])
 	ci.draw_set_transform_matrix(Transform2D())
 
 func _title(ci: Node2D, mid: Vector2, size: float, k: float) -> void:

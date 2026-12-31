@@ -141,8 +141,9 @@ static func _own_def(j: Dictionary) -> Dictionary:
 	d.cp = (j.cp as Array).map(func(p): return Vector2(p[0], p[1]))
 	return d
 
+## A finished track from what games/builder.gd saves.
 static func build_own(j: Dictionary) -> Dictionary:
-	return _build(_own_def(j))
+	return _recipe(_own_def(j)).call()
 
 static func _road_def(j: Dictionary, i: int) -> Dictionary:
 	var table := Rect2(0, 0, j.table[0], j.table[1])
@@ -207,23 +208,36 @@ static func count() -> int:
 static func names() -> Array:
 	return defs().map(func(d): return d.name)
 
+## A finished track, a copy of its own: road, scenery, presents, shortcuts, jumps and bridge.
 static func get_track(i: int, reverse := false) -> Dictionary:
 	i = posmod(i, count())
-	var key := i + (100000 if reverse else 0)
-	if not _cache.has(key):
-		var d: Dictionary = defs()[i]
-		if reverse:   # same road and table, driven the other way
-			d = d.duplicate()
-			var cp: Array = (d.cp as Array).duplicate()
-			cp.reverse()
-			cp.push_front(cp.pop_back())
-			d.cp = cp
-		_cache[key] = _build(d)
-	return (_cache[key] as Dictionary).duplicate(true)
+	var k := key(i) + ("<" if reverse else "")
+	if not _cache.has(k): _cache[k] = _recipe(defs()[i], reverse).call()
+	return (_cache[k] as Dictionary).duplicate(true)
 
-static func _build(d: Dictionary) -> Dictionary:
+## The same, as a function that may be called on another thread.
+static func later(i: int) -> Callable:
+	return _recipe(defs()[posmod(i, count())])
+
+## What a track is known by: two are different if their keys are, also when they have the same name.
+static func key(i: int) -> String:
+	return _key(defs()[posmod(i, count())], Opt.on("cuts"))
+
+static func _key(d: Dictionary, cuts: bool) -> String:
+	return String(d.get("file", d.name)) + ("+cuts" if cuts else "")
+
+## Everything that decides what the track looks like is read here, not while it is built.
+static func _recipe(d: Dictionary, reverse := false) -> Callable:
+	d = d.duplicate(true)
+	if reverse:   # same road and table, driven the other way
+		d.cp.reverse()
+		d.cp.push_front(d.cp.pop_back())
+	var cuts := Opt.on("cuts")
+	return func(): return _build(d, cuts)
+
+static func _build(d: Dictionary, cuts: bool) -> Dictionary:
 	var pts := _centreline(d.cp)
-	var t := {own = String(d.name).begins_with("MY "), name = d.name, theme = d.theme, pts = pts, width = d.width, table = d.get("table", TABLE), obstacles = [], puddles = [], items = [], map = d.get("map", {}), keep = []}
+	var t := {key = _key(d, cuts), own = String(d.name).begins_with("MY "), name = d.name, theme = d.theme, pts = pts, width = d.width, table = d.get("table", TABLE), obstacles = [], puddles = [], items = [], map = d.get("map", {}), keep = []}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = d.rng
 	if d.theme == "pool":   # nothing covers a pocket
@@ -237,11 +251,13 @@ static func _build(d: Dictionary) -> Dictionary:
 		t.credit = {text = d.credit, rect = _credit_rect(t)}
 	if t.map.get("style") == "circuit":
 		_tyre_walls(t)
-	t.cuts = Shortcuts.find(t, Features._find_crossing(pts)) if Opt.on("cuts") else []
+	t.over = Features.crossing(pts)
+	t.cuts = Shortcuts.find(t, t.over) if cuts else []
 	if Props.HEROES.has(d.theme):   # big set pieces first, while there is room
 		_scatter(t, Props.HEROES[d.theme].map(func(h): return [h[0], 1, float(h[1]) * 0.92, h[1], h[2]]), rng)
 		_scatter(t, Props.SCATTER[d.theme], rng)
 	_scatter(t, d.scatter, rng)
+	Features.add_jumps(t)
 	return t
 
 # ---------------------------------------------------------------- centreline

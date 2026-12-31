@@ -3,8 +3,7 @@ extends Minigame
 ## no hearts left = out until the next round. Last car standing takes the round.
 ## opts: track (index into Tracks.names(), -1 = random), target (points to win), rounds (>0: stop after that many rounds)
 const Tracks = preload("res://games/tracks.gd")
-const TrackArt = preload("res://games/track_art.gd")
-const Nature = preload("res://games/nature.gd")
+const TrackPicture = preload("res://games/track_picture.gd")
 const Night = preload("res://games/night.gd")
 const Weather = preload("res://games/weather.gd")
 const Visitors = preload("res://games/visitors.gd")
@@ -84,7 +83,7 @@ func _ready() -> void:
 	haz_on = Opt.on("hazards") and not solo
 	backwards = not solo and Opt.on("reverse") and randf() < 0.25
 	if opts.has("reverse"): backwards = int(opts.reverse) == 1   # tools/demo.gd
-	trk = Features.decorate(Tracks.get_track(ti if ti >= 0 else randi() % Tracks.count(), backwards))
+	trk = Tracks.get_track(ti if ti >= 0 else randi() % Tracks.count(), backwards)
 	target = int(str(opts.get("target", 9)))
 	rounds = int(str(opts.get("rounds", 0)))
 	lucky = str(opts.get("luck", 1)) != "0" and Opt.on("luck") and not solo
@@ -92,35 +91,20 @@ func _ready() -> void:
 	if teams: target = target * 5 / 3   # points of two players together
 	pts = trk.pts
 	np = pts.size()
-	var art = TrackArt.new()
-	art.track = trk
-	var still := Node2D.new()       # everything that never changes, see tiles.gd
-	add_child(still)
-	still.add_child(art)
-	if Nature.wanted(trk):
-		var nat := Nature.new()
-		nat.track = trk
-		still.add_child(nat)
-		# All trees look alike now, so none of them stops a car.
-		trk.obstacles = trk.obstacles.filter(func(o): return o.kind != "tree")
-	var once := func(f: Callable, z: int, to: Node = self) -> void:   # static layer, drawn a single time
-		var l := Node2D.new()
-		l.z_index = z
-		l.draw.connect(func(): f.call(l, trk))
-		to.add_child(l)
-	once.call(Shortcuts.draw, 0, still)
+	var picture := TrackPicture.new()
+	picture.track = trk
+	picture.clock = func(): return clock
+	add_child(picture)
 	for c in trk.cuts:
 		gates.append(Shortcuts.gate(c, trk).merged({"shut": 0.0, "closing": false}))
 	if not gates.is_empty(): Painter.make(self, func(ci):
 		for g in gates: Shortcuts.draw_gate(ci, g, g.shut, g.closing, clock), 2)
-	once.call(Features.draw_jumps, 0, still)
 	if Opt.on("tiles") and DisplayServer.get_name() != "headless":
 		var tiles := Tiles.new()
 		tiles.race = self
-		tiles.still = still
+		tiles.still = picture.still
 		add_child(tiles)
 		tiles.setup.call_deferred()
-	Painter.make(self, func(ci): Features.draw_sliding(ci, trk, clock), 1)
 	Painter.make(self, _draw_ground, 1)
 	if haz_on:
 		haz = Hazards.new()
@@ -147,8 +131,6 @@ func _ready() -> void:
 		add_child(bees)
 	for a in [sky, bees, guests, haz]:
 		if a: addons.append(a)
-	once.call(Features.draw_deck_shadow, 2)
-	once.call(Features.draw_deck, 4)
 	for i in n:
 		var c := Car.new()
 		c.idx = i
