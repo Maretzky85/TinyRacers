@@ -6,6 +6,7 @@ extends RefCounted
 ## touched and picks nothing up. The callers add the sound, the smoke and the push.
 signal popped                 # the bubble took a hit
 const HEARTS = 3
+enum {ROAD, AIR, FALLING, AWAY, GLIDING, OUT}   # GLIDING: changing places
 const STAR = 4.0              # seconds
 const GIANT = 4.0
 const ZAP = 2.2
@@ -28,12 +29,12 @@ var drift_t := 0.0            # how long the current slide has lasted
 var band := 0.0               # catch-up help, 0.28 = 28 % faster
 var size := 1.0               # eased: giant, tiny rounds
 var on_cut := -1              # which shortcut the car is on, -1 = none
-# where it is, if not simply on the road
-var fall_t := 0.0             # >0: falling, or away
-var away := false             # left behind, waiting to drop back in (fall_t counts down)
-var alt := 0.0                # height above the road (jumps)
+# where it is
+var where := ROAD             # only the functions below change it
+var gone_t := 0.0             # FALLING and AWAY: seconds until that is over
+var alt := 0.0                # AIR: height above the road
 var valt := 0.0
-var glide := {}               # {} or {from, k (road position it flies to), lat, v, t}: changing places
+var glide := {}               # GLIDING: {from, h, k (road position it flies to), lat, v, t}, see places.gd
 var back_t := 0.0             # just returned: show the name
 var stuck_t := 0.0
 var lost_t := 0.0
@@ -50,7 +51,7 @@ func _init(player: int, c: Car, on: Road) -> void:
 	i = player
 	car = c
 	road = on
-	charm = bool(Players.roster[i].get("charm", false))
+	charm = Players.charm(i)
 
 ## A new round: the car stands at pos, road position k.
 func reset(k: int, pos: Vector2, heading: float) -> void:
@@ -62,23 +63,14 @@ func reset(k: int, pos: Vector2, heading: float) -> void:
 	item = ""
 	name_t = 0.0
 	honk_t = 0.0
-	drift_t = 0.0
 	band = 0.0
 	size = 1.0
-	on_cut = -1
-	fall_t = 0.0
-	away = false
-	land()
-	glide = {}
+	_from_scratch()
 	back_t = 0.0
-	stuck_t = 0.0
-	lost_t = 0.0
 	star_t = 0.0
 	zap_t = 0.0
 	big_t = 0.0
 	bubble = false
-	hook_t = 0.0
-	wants_cut = -1
 
 ## Every tick of the race, whatever the car is doing.
 func tick(dt: float) -> void:
@@ -92,15 +84,15 @@ func tick(dt: float) -> void:
 
 ## Can be seen on the table: not out, falling or away. May be in the air or changing places.
 func present() -> bool:
-	return car.alive and fall_t <= 0.0
+	return where in [ROAD, AIR, GLIDING]
 
 ## Drives or jumps by itself: present and not changing places.
 func in_play() -> bool:
-	return present() and glide.is_empty()
+	return where in [ROAD, AIR]
 
 ## On the road, so things on the road can touch it.
 func grounded() -> bool:
-	return in_play() and alt <= 0.0
+	return where == ROAD
 
 ## 1 = on the bridge, 0 = below.
 func level() -> int:
@@ -111,24 +103,68 @@ func reached(p: Vector2, radius: float, lvl: int, high := 0.0) -> bool:
 	return in_play() and alt <= high and level() == lvl and car.position.distance_to(p) < radius
 
 func launch(speed: float) -> void:
+	where = AIR
 	valt = speed
 	alt = maxf(alt, 1.0)
 
 func land() -> void:
+	where = ROAD
 	alt = 0.0
 	valt = 0.0
 
 ## Into a hole or off the table; racers.gd brings it back.
 func fall() -> void:
-	fall_t = 0.7
-	stats.falls += 1.0
 	land()
+	where = FALLING
+	gone_t = 0.7
+	stats.falls += 1.0
 
 ## Gone from the table; racers.gd brings it back after t seconds.
 func send_away(t: float) -> void:
-	away = true
-	fall_t = t
+	land()
+	where = AWAY
+	gone_t = t
 	car.visible = false
+
+## Off to somebody else's place.
+func take_off(slot: Dictionary) -> void:
+	_from_scratch()
+	where = GLIDING
+	glide = slot.merged({"from": car.position, "h": car.heading, "t": 0.0})
+	car.spin_t = 0.0
+
+func touch_down() -> void:
+	prog = glide.k
+	car.vel = road.dir(prog) * float(glide.v)
+	car.z_index = 3
+	_from_scratch()
+	back_t = 1.3
+
+## Back on the road at k, or behind the jump that is there.
+func put_back(k: int) -> void:
+	_from_scratch()
+	prog = road.past_jumps(k)
+	car.setup(i, road.point(prog), road.dir(prog).angle())
+	car.scale = Vector2.ONE * size
+	car.immune_t = 1.5
+
+## Out of the round.
+func drop_out() -> void:
+	where = OUT
+	car.alive = false
+	car.visible = false
+
+## On the road, and nothing it was in the middle of goes on. What presents gave it stays.
+func _from_scratch() -> void:
+	land()
+	gone_t = 0.0
+	glide = {}
+	hook_t = 0.0
+	drift_t = 0.0
+	stuck_t = 0.0
+	lost_t = 0.0
+	on_cut = -1
+	wants_cut = -1
 
 ## Star and giant: nothing on the road can do anything to this car.
 func untouchable() -> bool:
@@ -140,7 +176,7 @@ func fair_game() -> bool:
 
 ## Something hits the car: does its protection stop it? A bubble is gone then.
 func shrugs_off() -> bool:
-	if untouchable() or not glide.is_empty(): return true
+	if untouchable() or where == GLIDING: return true
 	if not bubble: return false
 	bubble = false
 	car.immune_t = maxf(car.immune_t, 1.0)

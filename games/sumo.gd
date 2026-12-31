@@ -56,7 +56,9 @@ var sprinkles: Array = []
 
 func _ready() -> void:
 	build()
-	rounds = 3 if opts.has("rounds") else int(str(opts.get("best", 3)))
+	rounds = 3 if short() else int(opts.get("best", 3))
+	title = "SUMO BUMPERS"
+	how = "Push the %s off!  Button = DASH" % ("other team" if teams else "others")
 	bg = still(_draw_bg)
 	Painter.make(world, _draw_cake, 0)
 	Painter.make(world, _draw_under, 1)
@@ -130,8 +132,6 @@ func step(dt: float) -> void:
 				else: _start_round()
 
 func _end_round() -> void:
-	state = "end"
-	t = 0.0
 	var order: Array = []
 	for i in n:
 		if not fallen.has(i): order.append(i)
@@ -145,12 +145,11 @@ func _end_round() -> void:
 		last_order = order.filter(func(i): return Players.team(i) == w) + order.filter(func(i): return Players.team(i) != w)
 		for i in n: ps[i].pts = team_wins[Players.team(i)]
 	else:
-		for place in order.size(): ps[order[place]].pts += n - 1 - place
-	ranking = range(n)
-	ranking.sort_custom(func(a, b):
-		if ps[a].pts != ps[b].pts: return ps[a].pts > ps[b].pts
-		return last_order.find(a) < last_order.find(b))
-	Sfx.play("win")
+		for place in order.size(): ps[order[place]].pts += Ranking.POINTS[n][place]
+	ranking = Ranking.best_first(ps.map(func(p): return p.pts), last_order, teams)
+	var last := _is_last()
+	var tie: bool = last and n > 1 and not teams and ps[ranking[0]].pts == ps[ranking[1]].pts
+	win(ranking[0] if last else order[0], "!" if last else " ROUND %d" % round_no, "Tie on points: best last round decides" if tie else "")
 	for k in 40:
 		puff(ps[order[0]].car.position, Vector2.from_angle(randf() * TAU) * randf_range(80, 420), randf_range(6, 13), Players.COLORS[order[0]].lightened(randf() * 0.5), 1.0)
 
@@ -289,7 +288,7 @@ func _power(i: int) -> float:
 
 ## Lucky Charm (lobby): harder to push around.
 func _sturdy(i: int) -> float:
-	return 1.25 if Players.princess(i) else 1.4 if Players.roster[i].get("charm", false) else 1.0
+	return 1.25 if Players.princess(i) else 1.4 if Players.charm(i) else 1.0
 
 func _bump(a: int, b: int, dt: float) -> void:
 	var key := a * 10 + b
@@ -710,49 +709,19 @@ func _draw_ghost(ci: Node2D, i: int, p: Dictionary) -> void:
 	else:
 		ci.draw_arc(g + Vector2(30, 16), 11, -PI / 2, -PI / 2 + TAU * (1.0 - p.reload / RELOAD), 20, Color.WHITE, 6)
 
-func _panel(ci: Node2D, r: Rect2, bg: Color, edge: Color) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = edge
-	sb.set_border_width_all(7)
-	sb.set_corner_radius_all(24)
-	ci.draw_style_box(sb, r)
+func board(ci: Node2D, i: int, r: Rect2) -> void:
+	text(ci, r.position + Vector2(265, 62), str(ps[i].pts), 84)
+	if teams: text(ci, r.position + Vector2(115, 106), Players.TEAM_NAME[Players.team(i)], 26, Players.TEAM_COL[Players.team(i)])
 
 func _draw_hud(ci: Node2D) -> void:
-	var corner := [Vector2(30, 30), Vector2(1560, 30), Vector2(30, 920), Vector2(1560, 920)]
-	for i in n:
-		var p: Dictionary = ps[i]
-		var o: Vector2 = corner[i % 4]
-		var out: bool = p.st != "on" and state == "play"
-		_panel(ci, Rect2(o, Vector2(330, 130)), Color(0.08, 0.07, 0.12, 0.88), Players.COLORS[i].darkened(0.45 if out else 0.0))
-		text(ci, o + Vector2(115, 64), Players.NAMES[i], 44, Players.COLORS[i].lightened(0.1))
-		text(ci, o + Vector2(265, 62), str(p.pts), 84)
-		if teams: Players.team_sign(ci, o + Vector2(28, 28), Players.team(i), 17.0)
-		if teams: text(ci, o + Vector2(115, 106), Players.TEAM_NAME[Players.team(i)], 26, Players.TEAM_COL[Players.team(i)])
+	for i in n: draw_board(ci, i, CORNERS[i], Vector2(115, 64), ps[i].st != "on" and state == "play")
 	text(ci, Vector2(210, 480), "ROUND", 50, Color("ffe9c4"))
 	text(ci, Vector2(210, 565), "%d / %d" % [round_no, rounds], 88)
-	var left := MELT_TO - rt
 	text(ci, Vector2(1710, 480), "TIME", 50, Color("ffe9c4"))
-	text(ci, Vector2(1710, 565), str(ceili(maxf(left, 0.0))), 100, Color("ff7a5e") if left < 5.0 else Color.WHITE)
-	draw_count(ci, Vector2(960, 552))
-	if state == "count":
-		if round_no == 1:
-			_panel(ci, Rect2(400, 18, 1120, 190), Color(0.08, 0.07, 0.12, 0.92), Color("fff4e2"))
-			text(ci, Vector2(960, 75), "SUMO BUMPERS", 74, Color("ffd23c"))
-			text(ci, Vector2(960, 161), "Push the %s off!  Button = DASH" % ("other team" if teams else "others"), 44)
-		text(ci, Vector2(960, 1040), ARENAS[arena][0] + ("" if ARENAS[arena][1] == "" else ":  " + ARENAS[arena][1]), 52, Color("ffe45e"))
-	elif state == "play":
-		if step_i < STEPS.size() and STEPS[step_i][0] - rt < WARN and step_i == 0 and round_no == 1:
-			text(ci, Vector2(960, 70), "EDGE BREAKS!", 90, Color("ff7a5e"))
-	elif state == "end":
-		var w: int = ranking[0] if _is_last() else last_order[0]
-		var pop := minf(1.0, t * 5.0)
-		_panel(ci, Rect2(960 - 560 * pop, 14, 1120 * pop, 196), Color(0.08, 0.07, 0.12, 0.93), Players.COLORS[w])
-		if pop >= 1.0:
-			var final := _is_last()
-			var tie: bool = final and n > 1 and not teams and ps[ranking[0]].pts == ps[ranking[1]].pts
-			text(ci, Vector2(960, 88 if tie else 112), "%s WINS%s" % [Players.TEAM_NAME[Players.team(w)] if teams else Players.NAMES[w], "!" if final else " ROUND %d" % round_no], 100 if final else 84, Players.TEAM_COL[Players.team(w)] if teams else Players.COLORS[w].lightened(0.1))
-			if tie: text(ci, Vector2(960, 172), "Tie on points: best last round decides", 40)
+	draw_clock(ci, Vector2(1710, 565), MELT_TO - rt, 5.0)
+	draw_frame(ci, C, 14.0)
+	if state == "count": text(ci, Vector2(960, 1040), ARENAS[arena][0] + ("" if ARENAS[arena][1] == "" else ":  " + ARENAS[arena][1]), 52, Color("ffe45e"))
+	elif state == "play" and step_i == 0 and STEPS[0][0] - rt < WARN and round_no == 1: text(ci, Vector2(960, 70), "EDGE BREAKS!", 90, Color("ff7a5e"))
 
 # ---------------------------------------------------------------- the menu's photo, see arena_game.gd
 func photo_view() -> Array: return [Vector2(960, 560), 1180.0]

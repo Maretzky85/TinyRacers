@@ -8,11 +8,13 @@ const OBST = [                 # [pos, radius, look]
 	[Vector2(960, 598), 104.0, "donut"], [Vector2(500, 790), 66.0, "cactus"], [Vector2(1420, 405), 66.0, "orange"]]
 const SPAWNS = [Vector2(200, 290), Vector2(1720, 290), Vector2(200, 905), Vector2(1720, 905)]
 const INTRO = 2.4
+const SHORT = 50.0             # in a mix
 const PLAY = 68.0              # intro + play + banner stays below the 75 s cap
 const LIVES = 3
 const FUSE_MIN = 6.0
 const FUSE_MAX = 11.0
 const NO_BACK = 0.6
+const CHARM_SAFE = 1.6         # Lucky Charm: nobody can give the bomb back for so long, a ring shows it
 const SPEED = 520.0
 const HOLDER_SPEED = 585.0
 const CAR = {"max_speed": SPEED, "accel": 1050.0, "grip": 4.6, "turn_rate": 4.5, "dash_every": 2.2, "dash_time": 0.32, "dash_push": 0.28, "dash_from": 560.0}
@@ -41,6 +43,9 @@ var ranking: Array = []
 
 func _ready() -> void:
 	build()
+	left = SHORT if short() else PLAY
+	title = "BOMB TAG"
+	how = "Touch someone to pass the bomb!  Button = DASH"
 	still(_draw_bg)
 	Painter.make(world, _draw_under, 1)
 	still(_draw_obstacles, 2)
@@ -81,17 +86,16 @@ func _alive() -> Array:
 	return range(n).filter(func(i): return ps[i].lives > 0)
 
 func _end() -> void:
-	state = "end"
-	t = 0.0
 	holder = -1
 	incoming = -1
+	var lots := Ranking.lots(n)
 	ranking = range(n)
 	ranking.sort_custom(func(a, b):        # lives, then survival time, then least time spent holding the bomb
 		if ps[a].lives != ps[b].lives: return ps[a].lives > ps[b].lives
 		if ps[a].out_at != ps[b].out_at: return ps[a].out_at > ps[b].out_at
 		if ps[a].held != ps[b].held: return ps[a].held < ps[b].held
-		return a < b)
-	Sfx.play("win")
+		return lots.find(a) < lots.find(b))
+	win(ranking[0], "!", "Tie on lives: held the bomb for less time" if n > 1 and ps[ranking[0]].lives == ps[ranking[1]].lives else "")
 	for k in 50:
 		puff(ps[ranking[0]].car.position, Vector2.from_angle(randf() * TAU) * randf_range(80, 480), randf_range(7, 14), Players.COLORS[ranking[0]].lightened(randf() * 0.5), 1.1)
 
@@ -163,7 +167,7 @@ func _explode() -> void:
 		var d: Vector2 = ps[j].car.position - car.position
 		if d.length() < 330.0: ps[j].kb += d.normalized() * (330.0 - d.length()) * 2.2
 	if p.lives <= 0:
-		p.out_at = PLAY - left
+		p.out_at = clock
 		car.modulate = Color(1, 1, 1, 0.38)
 	var alive := _alive()
 	if alive.size() <= 1 or final_bomb or left <= 3.0:
@@ -276,6 +280,7 @@ func _try_pass(from: int, to: int, nn: Vector2) -> void:
 	from_i = from
 	from_t = NO_BACK
 	_give(to)
+	if Players.charm(from): ps[from].safe = CHARM_SAFE
 	ps[from].kb -= nn * 230.0                     # a little head start
 	ps[to].car.vel *= 0.4
 	shake = maxf(shake, 5.0)
@@ -342,7 +347,6 @@ func _round_obstacles(pos: Vector2, dir: Vector2) -> Vector2:
 			return (dir * 0.35 + side).normalized() if to.length() < need + 50.0 else (dir + side * 0.8).normalized()
 	return dir
 
-# ---------------------------------------------------------------- effects
 # ---------------------------------------------------------------- drawing
 func _box(ci: Node2D, r: Rect2, c: Color, rad: int, border := 0, bc := Color.WHITE) -> void:
 	var sb := StyleBoxFlat.new()
@@ -468,33 +472,20 @@ func _draw_top(ci: Node2D) -> void:
 	if state == "end": draw_crown(ci, ps[ranking[0]].car, 66.0)
 	draw_pops(ci)
 
+func board(ci: Node2D, i: int, r: Rect2) -> void:
+	var p: Dictionary = ps[i]
+	if p.lives <= 0:
+		text(ci, r.position + Vector2(280, 54), "OUT", 46, Color("a8a4b4"))
+		return
+	var royal := Players.princess(i)
+	for h in LIVES + 2 * int(royal): _heart(ci, r.position + (Vector2(212 + h * 34, 56) if royal else Vector2(228 + h * 54, 56)), 15 if royal else 21, Players.COLORS[i].lightened(0.1) if h < p.lives else Color("3a3646"))
+
 func _draw_hud(ci: Node2D) -> void:
-	var xs := [20, 412, 1108, 1500]
-	for i in n:
-		var p: Dictionary = ps[i]
-		var o := Vector2(xs[i % 4], 14)
-		var hot := holder == i and int(clock * 6.0) % 2 == 0
-		var bg := Color("8c1f16") if hot else Color(0.08, 0.07, 0.12, 0.9)
-		_box(ci, Rect2(o, Vector2(400, 104)).grow_individual(0, 0, -20, 0), bg, 22, 7, Players.COLORS[i].darkened(0.55 if p.lives <= 0 else 0.0))
-		text(ci, o + Vector2(105, 52), Players.NAMES[i], 42, Players.COLORS[i].lightened(0.1))
-		if p.lives > 0:
-			for h in LIVES + 2 * int(Players.princess(i)): _heart(ci, o + (Vector2(228 + h * 54, 54) if not Players.princess(i) else Vector2(212 + h * 34, 54)), 21 if not Players.princess(i) else 15, Players.COLORS[i].lightened(0.1) if h < p.lives else Color("3a3646"))
-		else: text(ci, o + Vector2(280, 52), "OUT", 46, Color("a8a4b4"))
-	_box(ci, Rect2(810, 8, 280, 116), Color(0.08, 0.07, 0.12, 0.9), 22)
-	text(ci, Vector2(950, 64), str(ceili(left)), 92, Color("ff7a5e") if left < 10.0 else Color.WHITE)
-	draw_count(ci, ARENA.get_center())
-	if state == "count":
-		_box(ci, Rect2(410, 200, 1100, 190), Color(0.08, 0.07, 0.12, 0.93), 26, 7, Color("fff4e2"))
-		text(ci, Vector2(960, 257), "BOMB TAG", 78, Color("ffd23c"))
-		text(ci, Vector2(960, 343), "Touch someone to pass the bomb!  Button = DASH", 42)
-	elif state == "play":
-		if final_bomb and holder >= 0 and fuse_len - fuse < 1.6: text(ci, Vector2(960, 235), "LAST BOMB!", 92, Color("ff7a5e"))
-	elif state == "end" and t > 0.35:
-		var w: int = ranking[0]
-		_box(ci, Rect2(400, 190, 1120, 230), Color(0.08, 0.07, 0.12, 0.94), 30, 8, Players.COLORS[w])
-		var tie: bool = n > 1 and ps[ranking[0]].lives == ps[ranking[1]].lives
-		text(ci, Vector2(960, 275 if tie else 305), "%s WINS!" % Players.NAMES[w], 110, Players.COLORS[w].lightened(0.1))
-		if tie: text(ci, Vector2(960, 375), "Tie on lives: held the bomb for less time", 42)
+	for i in n: draw_board(ci, i, TOP[i], Vector2(105, 54), ps[i].lives <= 0, Color("8c1f16") if holder == i and int(clock * 6.0) % 2 == 0 else DARK)
+	draw_panel(ci, Rect2(846, 14, 228, 108), Color("fff4e2"))
+	draw_clock(ci, Vector2(960, 68), left, 10.0)
+	draw_frame(ci, ARENA.get_center())
+	if state == "play" and final_bomb and holder >= 0 and fuse_len - fuse < 1.6: text(ci, Vector2(960, 235), "LAST BOMB!", 92, Color("ff7a5e"))
 
 # ---------------------------------------------------------------- the menu's photo, see arena_game.gd
 func photo_view() -> Array: return [Vector2(960, 600), 860.0]

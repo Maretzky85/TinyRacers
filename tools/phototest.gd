@@ -1,13 +1,8 @@
-extends Node
+extends "res://tools/bench.gd"
 ## Finished tracks, their pictures and the menu's photos. Nothing is seen here, but everything is drawn.
 ## Prints PHOTOTEST OK or what is wrong.
 const Tracks = preload("res://games/tracks.gd")
 const Features = preload("res://games/features.gd")
-var bad := 0
-func ok(what: String, yes: bool) -> void:
-	if yes: return
-	bad += 1
-	print("WRONG: ", what)
 
 func apart(a: int, b: int, m: int) -> int:
 	var d := absi(posmod(a, m) - posmod(b, m))
@@ -34,8 +29,7 @@ func _ready() -> void:
 	ok("some tracks have shortcuts", with > 5)
 	ok("same name, other file: other track", Tracks._key({"name": "MY A", "file": "1"}, true) != Tracks._key({"name": "MY A", "file": "2"}, true))
 	await menu()
-	print("PHOTOTEST OK" if bad == 0 else "PHOTOTEST FAILED")
-	get_tree().quit()
+	done()
 
 ## All photos and all track pictures, as in the menu.
 func menu() -> void:

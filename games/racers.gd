@@ -20,12 +20,13 @@ var bees = null
 const Presents = preload("res://games/presents.gd")
 const Places = preload("res://games/places.gd")
 const Luck = preload("res://games/luck.gd")
+const WinnerPhoto = preload("res://games/winner_photo.gd")
+var photo: WinnerPhoto
 var presents: Presents
 var places: Places
 var luck: Luck
 const Hazards = preload("res://games/hazards.gd")
 var haz: Node2D                 # trams, sprinkler, enlarger flash...
-const PTS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
 const Features = preload("res://games/features.gd")
 const GRAVITY = 1500.0
 const HALF = Vector2(960, 540)
@@ -43,10 +44,6 @@ var addons: Array[RaceAddon] = []   # those in play, in the order they are calle
 var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
-const SLOW = 1.1                # seconds of slow motion when a round is won
-var slow_t := 0.0
-var photo: ImageTexture = null  # the winning moment
-var photo_t := 0.0
 var sky = null                  # Weather node or null
 var jackpot := 1                # this round's points are multiplied by this
 var bonus: Array = []           # [{who, text}] at the end of the match
@@ -62,6 +59,7 @@ var start_i := 0
 var round_no := 0
 var last_beep := 9
 var last_winner := 0
+var last_round: Array = []      # its ranking, best first
 
 ## Presents, places and luck are always there and take their turn at a fixed point of _race().
 func _part(script: GDScript) -> RaceAddon:
@@ -124,6 +122,7 @@ func _ready() -> void:
 	presents = _part(Presents)
 	places = _part(Places)
 	luck = _part(Luck)
+	photo = _part(WinnerPhoto)
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -186,14 +185,7 @@ func _start_round(from: int) -> void:
 func _physics_process(dt: float) -> void:
 	if over: return
 	var real := dt
-	photo_t += dt
-	if slow_t > 0.0:
-		if slow_t > 0.2 and slow_t - dt <= 0.2: _take_photo()   # before the flash and the banner
-		slow_t -= dt
-		dt *= 0.22
-		if slow_t <= 0.0:
-			photo_t = 0.0
-			Sfx.play("pick", -4, 0.7)
+	dt = photo.slow(dt)
 	st_t += dt
 	clock += dt
 	shake = move_toward(shake, 0.0, 40.0 * dt)
@@ -239,16 +231,8 @@ func _team_score(k: int) -> int:
 		if Players.team(i) == k: s += racers[i].score
 	return s
 
-## Best first. In 2 v 2 both winners come before both losers.
 func _ranked() -> Array:
-	var order := range(n)
-	var side := [0, 0]
-	if plan.teams: side = [_team_score(0), _team_score(1)]
-	var best := 0 if side[0] > side[1] or side[0] == side[1] and Players.team(last_winner % 4) == 0 else 1
-	order.sort_custom(func(a, b):
-		if plan.teams and Players.team(a) != Players.team(b): return Players.team(a) == best
-		return racers[a].score > racers[b].score if racers[a].score != racers[b].score else (a == last_winner if (a == last_winner) != (b == last_winner) else a < b))
-	return order
+	return Ranking.best_first(racers.map(func(r): return r.score), last_round, plan.teams)
 
 func _after_round() -> void:
 	var order := _ranked()
@@ -314,6 +298,17 @@ func _draw_speed(ci: Node2D) -> void:
 func alive() -> Array:
 	return range(n).filter(func(i): return racers[i].car.alive)
 
+## Opponents of i further ahead, seen or not.
+func foes_ahead(i: int) -> Array:
+	return alive().filter(func(j): return not mates(i, j) and racers[j].prog > racers[i].prog)
+
+## The next opponent ahead that can be seen, -1 = none. Never a team mate, never somebody behind.
+func next_foe(i: int) -> int:
+	var to := -1
+	for j in foes_ahead(i):
+		if racers[j].present() and (to < 0 or racers[j].prog < racers[to].prog): to = j
+	return to
+
 ## Those still in the round, the first one first.
 func in_order() -> Array:
 	var up := alive()
@@ -330,7 +325,7 @@ func leader() -> int:
 func _cam_target() -> Vector2:
 	var l := leader()
 	if l < 0: return cam.position
-	if slow_t > 0.0: return racers[last_winner].car.position
+	if photo.busy(): return racers[last_winner].car.position
 	var sum := Vector2.ZERO
 	var cnt := 0
 	for i in n:
@@ -349,7 +344,7 @@ func _move_cam(dt: float) -> void:
 			z = minf(z, minf(HALF.x / o.x, HALF.y / o.y))
 	z = maxf(z, 0.72 if st_t < SUDDEN or state != "race" else 0.85)
 	if state == "over":
-		z = 1.75 if slow_t > 0.0 else 1.3
+		z = 1.75 if photo.busy() else 1.3
 	var zz := lerpf(cam.zoom.x, z, 1.0 - exp(-3.0 * dt))
 	cam.zoom = Vector2(zz, zz)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
@@ -370,22 +365,19 @@ func _race(dt: float) -> void:
 		if not c.alive: continue
 		me.tick(dt)
 		me.size = lerpf(me.size, (1.9 if me.big_t > 0.0 else 1.0) * {"giant": 1.6, "tiny": 0.75}.get(rule, 1.0), 1.0 - exp(-6.0 * dt))
-		if not me.glide.is_empty():
-			places.fly(i, dt)
-			continue
-		if me.away:
-			me.fall_t -= dt
-			if me.fall_t <= 0.0: _rejoin(i)
-			continue
-		if me.fall_t > 0.0:
-			me.fall_t -= dt
-			c.scale = Vector2.ONE * me.size * clampf(me.fall_t / 0.7, 0.05, 1.0)
-			c.rotation += 9.0 * dt
-			if me.fall_t <= 0.0:
-				if view().grow(-60.0).has_point(road.point(me.prog)): _respawn(i)
-				else: _rejoin(i)
-			continue
-		_drive_car(i, dt, lead_prog)
+		match me.where:
+			Racer.GLIDING: places.fly(i, dt)
+			Racer.AWAY:
+				me.gone_t -= dt
+				if me.gone_t <= 0.0: _rejoin(i)
+			Racer.FALLING:
+				me.gone_t -= dt
+				c.scale = Vector2.ONE * me.size * clampf(me.gone_t / 0.7, 0.05, 1.0)
+				c.rotation += 9.0 * dt
+				if me.gone_t <= 0.0:
+					if view().grow(-60.0).has_point(road.point(me.prog)): _respawn(i)
+					else: _rejoin(i)
+			_: _drive_car(i, dt, lead_prog)
 	places.step(dt)
 	_barriers(dt)
 	if Opt.on("engines"): _engines()
@@ -454,8 +446,8 @@ func _engines() -> void:
 		var c := me.car
 		if not me.present(): continue
 		var low := 1.0 / sqrt(c.mass)   # the bus growls, the duck buzzes
-		Sfx.engine(i, (0.55 + c.vel.length() / 640.0 * 1.05 + (0.35 if c.boost_t > 0.0 else 0.0) + (0.3 if me.alt > 0.0 else 0.0)) * low, -27.0 if Players.is_bot(i) else -22.0)
-		if me.alt <= 0.0: slide = maxf(slide, 400.0 if c.spin_t > 0.0 and c.vel.length() > 120.0 else c.slip())
+		Sfx.engine(i, (0.55 + c.vel.length() / 640.0 * 1.05 + (0.35 if c.boost_t > 0.0 else 0.0) + (0.3 if me.where == Racer.AIR else 0.0)) * low, -27.0 if Players.is_bot(i) else -22.0)
+		if me.grounded(): slide = maxf(slide, 400.0 if c.spin_t > 0.0 and c.vel.length() > 120.0 else c.slip())
 	if slide > 190.0 and not (sky and sky.kind == "snow"): Sfx.engine(4, 0.8 + slide / 900.0, lerpf(-40.0, -25.0, clampf((slide - 190.0) / 200.0, 0.0, 1.0)))
 
 func _drive_car(i: int, dt: float, lead_prog: int) -> void:
@@ -463,8 +455,8 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	var c := me.car
 	me.prog = road.nearest(c.position, me.prog, 30, 40)
 	var deck := road.deck(me.prog)
-	c.z_index = 6 if me.alt > 0.0 else (5 if deck else 3)
-	if me.alt > 0.0 or me.valt > 0.0:
+	c.z_index = 6 if me.where == Racer.AIR else (5 if deck else 3)
+	if me.where == Racer.AIR:
 		_fly(i, dt)
 		return
 	var from_road := sqrt(c.position.distance_squared_to(road.point(me.prog)))
@@ -518,7 +510,7 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	if me.hook_t > 0.0:
 		var other := racers[me.hook_to]
 		var o := other.car
-		if not other.in_play() or c.position.distance_to(o.position) < 75.0: me.hook_t = 0.0
+		if not other.in_play() or other.prog <= me.prog or c.position.distance_to(o.position) < 75.0: me.hook_t = 0.0
 		else:
 			sp *= 1.45
 			c.vel += (o.position - c.position).normalized() * 900.0 * dt
@@ -680,6 +672,7 @@ func _left_behind(i: int) -> void:
 ## Drop back in just behind the last car on screen, already rolling.
 func _rejoin(i: int) -> void:
 	var me := racers[i]
+	me.land()   # back in the race: it may be the leader itself
 	var lead := leader()
 	if lead >= 0:
 		var k := racers[lead].prog
@@ -690,7 +683,6 @@ func _rejoin(i: int) -> void:
 		if me.charm: k = maxi(k, racers[lead].prog - 5)      # close behind the leader
 		elif plan.luck: k = maxi(k, racers[lead].prog - 14)
 		me.prog = k
-	me.away = false
 	_respawn(i)
 	me.car.vel = Vector2.from_angle(me.car.heading) * 420.0
 	me.car.immune_t = 2.0
@@ -699,18 +691,12 @@ func _rejoin(i: int) -> void:
 
 func _respawn(i: int) -> void:
 	var me := racers[i]
-	me.prog = road.past_jumps(me.prog)
-	me.car.scale = Vector2.ONE * me.size
-	me.land()
-	me.car.setup(i, road.point(me.prog), road.dir(me.prog).angle())
-	me.car.immune_t = 1.5
-	me.fall_t = 0.0; me.stuck_t = 0.0; me.lost_t = 0.0
+	me.put_back(me.prog)
 	puff(me.car.position, 6, Color(1, 1, 1, 0.8), 100)
 
 func _eliminate(i: int) -> void:
 	var me := racers[i]
-	me.car.alive = false
-	me.car.visible = false
+	me.drop_out()
 	out_order.append(i)
 	var v := view()
 	if bees: bees.join(i, me.car.position.clamp(v.position, v.end))
@@ -718,48 +704,20 @@ func _eliminate(i: int) -> void:
 	Sfx.play("pop")
 	shake = maxf(shake, 8.0)
 
-func _take_photo() -> void:
-	if DisplayServer.get_name() == "headless": return
-	await RenderingServer.frame_post_draw
-	if not is_inside_tree(): return
-	var img := get_viewport().get_texture().get_image()
-	if img == null or img.is_empty(): return
-	var f := img.get_width() / 1920.0   # the window may be smaller than the game
-	var at: Vector2 = (racers[last_winner].car.position - cam.position) * cam.zoom.x + HALF
-	var c := Vector2(clampf(at.x, 360, 1560), clampf(at.y, 370, 810))
-	img = img.get_region(Rect2i(Rect2((c - Vector2(360, 270)) * f, Vector2(720, 540) * f)))
-	photo = ImageTexture.create_from_image(img)
-
-func _draw_photo(ci: Node2D) -> void:
-	if slow_t > 0.0:   # cinema bars
-		var h := 90.0 * minf((SLOW - slow_t) / 0.2, 1.0)
-		ci.draw_rect(Rect2(0, 0, 1920, h + 14.0), Color(0.04, 0.03, 0.07))
-		ci.draw_rect(Rect2(0, 1080 - h, 1920, h), Color(0.04, 0.03, 0.07))
-		return
-	if photo_t < 0.25: ci.draw_rect(Rect2(0, 0, 1920, 1080), Color(1, 1, 1, 0.8 * (1.0 - photo_t / 0.25)))
-	if photo == null: return
-	var k := ease(clampf(photo_t / 0.35, 0.0, 1.0), 0.3)
-	ci.draw_set_transform(Vector2(1560, lerpf(1500, 760, k)), lerpf(0.5, 0.07, k))
-	ci.draw_rect(Rect2(-242, -202, 500, 440), Color(0, 0, 0, 0.3))
-	ci.draw_rect(Rect2(-250, -214, 500, 440), Color("fbf7ec"))
-	ci.draw_texture_rect(photo, Rect2(-228, -192, 456, 342), false)
-	ci.draw_string(ThemeDB.fallback_font, Vector2(-228, 204), "%s, round %d" % [Players.NAMES[last_winner], round_no], HORIZONTAL_ALIGNMENT_CENTER, 456, 38, Color("3a3040"))
-	ci.draw_set_transform(Vector2.ZERO)
-
 func _end_round() -> void:
 	var order: Array = out_order.duplicate()
 	for i in alive(): order.append(i)
 	order.reverse()
 	last_winner = order[0]
+	last_round = order
 	for r in n:
-		racers[order[r]].gained = PTS[n][r] * jackpot
-		racers[order[r]].score += PTS[n][r] * jackpot
+		racers[order[r]].gained = Ranking.POINTS[n][r] * jackpot
+		racers[order[r]].score += Ranking.POINTS[n][r] * jackpot
 	puff(racers[last_winner].car.position, 40, Players.COLORS[last_winner], 500)
 	Sfx.play("win", -4)
 	state = "over"
 	st_t = 0.0
-	photo = null
-	if Opt.on("photo"): slow_t = SLOW
+	photo.take(last_winner)
 
 func puff(p: Vector2, cnt: int, col: Color, spd: float) -> void:
 	if puffs.size() > 260: return
@@ -770,7 +728,7 @@ func puff(p: Vector2, cnt: int, col: Color, spd: float) -> void:
 func _draw_ground(ci: Node2D) -> void:
 	for s in skids: ci.draw_line(s.a, s.b, Color(0.05, 0.05, 0.08, 0.35), 7.0)
 	for i in n:
-		if racers[i].car.alive and racers[i].alt > 0.0:
+		if racers[i].where == Racer.AIR:
 			var a := racers[i].alt
 			ci.draw_set_transform(racers[i].car.position + Vector2(a * 0.35, a * 0.7), racers[i].car.heading, Vector2.ONE * racers[i].size)
 			ci.draw_rect(Rect2(-27, -15, 54, 30), Color(0, 0, 0, 0.35))
@@ -835,13 +793,12 @@ func _draw_hud(ci: Node2D) -> void:
 		ci.draw_style_box(sb, r)
 		text(ci, r.position + Vector2(82, 26), Players.NAMES[i], 28, Players.COLORS[i])
 		if plan.teams: Players.team_sign(ci, r.position + Vector2(w - 24, 56), Players.team(i), 13.0)
-		var goal := plan.target if plan.rounds == 0 else plan.rounds * 3
 		if racers[i].car.alive:
 			for h in Racer.HEARTS + int(racers[i].charm):
 				_heart(ci, r.position + Vector2(52 + h * 30, 57), Color("ff5a6e") if h < racers[i].hearts else Color(1, 1, 1, 0.18))
 		else:
 			text(ci, r.position + Vector2(82, 57), "OUT", 22, Color("ff8a8a"))
-		text(ci, r.position + Vector2(w - 90, 33), "%d/%d" % [racers[i].score, goal] if plan.rounds == 0 else str(racers[i].score), 38)
+		text(ci, r.position + Vector2(w - 90, 33), "%d/%d" % [racers[i].score, plan.target] if plan.rounds == 0 else str(racers[i].score), 38)
 		if state == "over" and racers[i].gained > 0:
 			text(ci, r.position + Vector2(w - 34, 33), "+%d" % racers[i].gained, 32, Color("7dffa0"))
 	luck.overlay(ci)
@@ -855,7 +812,7 @@ func _draw_hud(ci: Node2D) -> void:
 			text(ci, Vector2(1040, 505 + k * 190), "%s  +3" % Players.NAMES[bonus[k].who], 62, Players.COLORS[bonus[k].who])
 	var lines: Array = []   # messages never cover each other or the banner
 	for p in pops:
-		if slow_t > 0.0: break
+		if photo.busy(): break
 		var y: float = maxf(p.pos.y - p.t * 25.0, 262.0 if luck.event != "" and state == "race" else 160.0)
 		while lines.any(func(q): return absf(q - y) < 54.0): y += 18.0
 		lines.append(y)
@@ -882,6 +839,6 @@ func _draw_hud(ci: Node2D) -> void:
 			text(ci, Vector2(tx, 76), "%d%s" % [_team_score(k), " / %d" % plan.target if plan.rounds == 0 else ""], 40, Players.TEAM_COL[k])
 	if plan.luck and state == "race" and st_t > LUCKY_CAP - 5.0:
 		text(ci, Vector2(960, 330), str(ceili(LUCKY_CAP - st_t)), 170, Color("ffe66b"))
-	if state == "over": _draw_photo(ci)
-	if state == "over" and slow_t <= 0.0:
+	photo.overlay(ci)
+	if state == "over" and not photo.busy():
 		text(ci, Vector2(960, 260), Players.NAMES[last_winner] + " WINS THE ROUND!", 96, Players.COLORS[last_winner])

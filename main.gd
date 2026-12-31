@@ -115,13 +115,14 @@ func leave_lobby() -> void:
 func picked_in() -> String:
 	return "race" if screens.race.has(pending) else "menu"
 
-## Is the picked game played 2 v 2?
+## Will the picked game be played 2 v 2? What is being played: series.teams.
 func teamed() -> bool:
 	return int(Opt.answers(pending).get("teams", 0)) == 1
 
 ## Starts it with the players in Players.roster.
 func start(id: String) -> void:
 	var rules := Opt.answers(id)
+	if rules.has("teams"): rules.teams = int(lobby.sides)   # as they chose their cars; a new track is raced without teams
 	if id == "build": _build_track()
 	elif screens.race.has(id): _play(screens.race.match_for(id, rules))
 	elif id == "mix": _play(Match.mix(int(rules.games), GAMES, rules))
@@ -161,7 +162,9 @@ func _launch() -> void:
 
 func _on_finished(r: Array) -> void:
 	series.record(r)
-	if finished() and not Players.is_bot(series.winner()): Opt.add_win(Players.NAMES[series.winner()])
+	if finished():
+		for i in series.winners():
+			if not Players.is_bot(i): Opt.add_win(Players.NAMES[i])
 	Players.standin = not finished()
 	_drop_game.call_deferred()
 	Sfx.play("win")

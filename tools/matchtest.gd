@@ -1,11 +1,5 @@
-extends Node
+extends "res://tools/bench.gd"
 ## Points, ties, teams and track offers of match.gd, no game is played. Prints MATCHTEST OK or what is wrong.
-var bad := 0
-func same(what: String, got, want) -> void:
-	if got == want: return
-	bad += 1
-	print("WRONG: %s: %s instead of %s" % [what, got, want])
-
 ## Players 0 and 1 are humans unless told otherwise; teams 0+1 against 2+3.
 func seats(n: int, humans := 2) -> void:
 	Players.roster = []
@@ -85,5 +79,19 @@ func _ready() -> void:
 		m.record([0, 1, 2, 3])
 		same("nothing to pick after the last", [m.is_last(), m.offer], [true, []])
 	same("Grand Prix: 10 7 4 2, last doubled", [m.gain, m.points[0]], [[20, 14, 8, 4], 80])
-	print("MATCHTEST OK" if bad == 0 else "MATCHTEST FAILED")
-	get_tree().quit()
+	# who stands where
+	seats(4)
+	same("points, then whoever did better last", Ranking.best_first([3, 5, 3, 0], [2, 0, 1, 3]), [1, 2, 0, 3])
+	same("the leading team first", Ranking.best_first([9, 0, 5, 5], [0, 1, 2, 3], true), [2, 3, 0, 1])
+	same("the teams have points of their own", Ranking.best_first([9, 0, 5, 5], [0, 1, 2, 3], true, [2, 1]), [0, 1, 2, 3])
+	same("teams level: the one with the last winner", Ranking.best_first([5, 5, 9, 1], [3, 0, 1, 2], true), [2, 3, 0, 1])
+	var firsts := {}
+	for k in 60: firsts[Ranking.best_first([1, 1, 1, 1], Ranking.lots(4))[0]] = true
+	same("a complete tie is anybody's", firsts.size(), 4)
+	m = Match.single("sumo", {}, {"teams": 1})
+	m.record([3, 2, 0, 1])
+	same("both of a team have won", m.winners(), [2, 3])
+	m = Match.single("sumo", {}, {"teams": 0})
+	m.record([3, 2, 0, 1])
+	same("without teams only one has", m.winners(), [3])
+	done()

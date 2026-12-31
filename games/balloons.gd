@@ -25,8 +25,10 @@ var ranking: Array = []
 
 func _ready() -> void:
 	build()
-	left = 50.0 if opts.has("rounds") else float(opts.get("time", TIME))
-	target = 99 if not opts.has("target") else int(str(opts.target))
+	left = 50.0 if short() else float(opts.get("time", TIME))
+	target = int(opts.get("target", 99))
+	title = "BALLOON BATTLE"
+	how = "Pop their balloons with your needle.  Button = DASH\nA balloon of the leader counts double"
 	still(_draw_table)
 	Painter.make(world, _draw_under, 0)
 	Painter.make(world, _draw_over, 6)
@@ -48,6 +50,10 @@ func _fill(p: Dictionary) -> void:
 	for k in 3: p.b.append({"pos": p.car.position, "slot": k, "s": 0.0})
 	p.refill = 0.0
 	p.safe = SAFE
+
+## How long new balloons take.
+func _pump(i: int) -> float:
+	return REFILL * (0.4 if Players.princess(i) else 1.0)
 
 func _side_points(i: int) -> int:
 	if not teams: return ps[i].pts
@@ -83,23 +89,17 @@ func step(dt: float) -> void:
 			if t > 2.2: finish(ranking)
 
 func _check_end() -> void:
-	var order := range(n)
-	order.sort_custom(func(a, b):
-		if _side_points(a) != _side_points(b): return _side_points(a) > _side_points(b)
-		if not mates(a, b): return Players.team(a) < Players.team(b)
-		return ps[a].pts > ps[b].pts if ps[a].pts != ps[b].pts else a < b)
-	var tied := n > 1 and not _leads(order[0])
-	if _side_points(order[0]) < target and left > 0.0: return
+	var all := range(n)
+	var tied := n > 1 and not all.any(_leads)
+	if all.map(_side_points).max() < target and left > 0.0: return
 	if tied and left > -20.0:
 		if left <= 0.0 and not golden:
 			golden = true
 			announce(Vector2(960, 330), "NEXT ONE IN FRONT WINS!", Color("ffcf3a"), 90, 2.0)
 		return
-	ranking = order
-	state = "end"
-	t = 0.0
-	Sfx.play("win")
-	burst(ps[order[0]].car.position, 60, Players.COLORS[order[0]], 520.0)
+	ranking = Ranking.best_first(ps.map(func(p): return p.pts), Ranking.lots(n), teams)
+	win(ranking[0])
+	burst(ps[ranking[0]].car.position, 60, Players.COLORS[ranking[0]], 520.0)
 
 # ---------------------------------------------------------------- cars
 func _cars(dt: float) -> void:
@@ -109,7 +109,7 @@ func _cars(dt: float) -> void:
 		p.safe = maxf(0.0, p.safe - dt)
 		if p.b.is_empty():
 			p.refill += dt
-			if p.refill >= REFILL * (0.4 if Players.princess(i) else 1.0):
+			if p.refill >= _pump(i):
 				_fill(p)
 				Sfx.play("pick", -4)
 		var inp := controls(i, c, dt)
@@ -158,7 +158,7 @@ func _needles() -> void:
 				var worth := 2 if _leads(j) else 1
 				ps[i].pts += worth
 				q.b.erase(b)
-				q.safe = SAFE * (2.6 if Players.princess(j) else 1.7 if Players.roster[j].get("charm", false) else 1.0)
+				q.safe = SAFE * (2.6 if Players.princess(j) else 1.7 if Players.charm(j) else 1.0)
 				_bang(b.pos, Players.COLORS[j], "+%d" % worth, i)
 				if q.b.is_empty(): announce(q.car.position + Vector2(0, 70), "ALL GONE!", Players.COLORS[j], 44)
 				break
@@ -285,44 +285,31 @@ func _draw_over(ci: Node2D) -> void:
 		var blink: bool = p.safe > 0.0 and int(clock * 10.0) % 2 == 0
 		for b in p.b: _balloon(ci, b.pos, BALLOON_R * b.s, Players.COLORS[i].lightened(0.55 if blink else 0.08))
 		if p.b.is_empty():   # the pump is running
-			ci.draw_arc(c.position, 62.0, -PI * 0.5, -PI * 0.5 + TAU * p.refill / REFILL, 32, Color.WHITE, 9.0)
-			ci.draw_arc(c.position, 62.0, -PI * 0.5, -PI * 0.5 + TAU * p.refill / REFILL, 32, Players.COLORS[i], 5.0)
+			ci.draw_arc(c.position, 62.0, -PI * 0.5, -PI * 0.5 + TAU * p.refill / _pump(i), 32, Color.WHITE, 9.0)
+			ci.draw_arc(c.position, 62.0, -PI * 0.5, -PI * 0.5 + TAU * p.refill / _pump(i), 32, Players.COLORS[i], 5.0)
 		if Players.princess(i): Players.tiara(ci, c.position + Vector2(0, -100.0 if _leads(i) else -62.0))
 		if _leads(i) and state != "count":
 			var q := c.position + Vector2(0, -66.0 - 5.0 * absf(sin(clock * 5.0)))
 			ci.draw_colored_polygon(PackedVector2Array([q + Vector2(-20, 11), q + Vector2(-23, -11), q + Vector2(-10, -1), q + Vector2(0, -17), q + Vector2(10, -1), q + Vector2(23, -11), q + Vector2(20, 11)]), Color("ffb300"))
-		if state == "count" or not Players.is_bot(i) and t < 5.0 and left > TIME - 6.0: Minigame.text(ci, c.position + Vector2(0, 94 if teams else 76), Players.NAMES[i], 28, Players.COLORS[i])
+		if state == "count" or not Players.is_bot(i) and state == "play" and t < 5.0: Minigame.text(ci, c.position + Vector2(0, 94 if teams else 76), Players.NAMES[i], 28, Players.COLORS[i])
 	if not gold.is_empty():
 		ci.draw_line(gold.pos + Vector2(0, 30), gold.pos + Vector2(sin(clock * 4.0) * 12.0, 92), Color(0.25, 0.2, 0.3, 0.7), 3.0)
 		_balloon(ci, gold.pos, 34.0 + 2.0 * sin(clock * 6.0), Color("ffc928"))
 		Minigame.text(ci, gold.pos + Vector2(0, 2), "3", 36)
 	draw_puffs(ci)
 
+func board(ci: Node2D, i: int, r: Rect2) -> void:
+	for k in 3: _balloon(ci, r.position + Vector2(92 + k * 42, 82), 14.0, Players.COLORS[i] if k < ps[i].b.size() else Color("4a4668"))
+	text(ci, r.position + Vector2(300, 56), str(ps[i].pts), 76, Players.COLORS[i])
+
 func _draw_hud(ci: Node2D) -> void:
-	ci.draw_rect(Rect2(870, 0, 180, 96), Color(0.07, 0.06, 0.13, 0.85))
-	Minigame.text(ci, Vector2(960, 47), "GOLD" if golden else str(maxi(0, ceili(left))), 48 if golden else 64, Color("ffcf3a") if golden else Color("ff8a5c") if left < 10.0 else Color.WHITE)
-	for i in n:
-		var o := Vector2([30, 440, 1090, 1500][i], 14)
-		var col: Color = Players.COLORS[i]
-		ci.draw_rect(Rect2(o, Vector2(390, 110)), Color(0.07, 0.06, 0.13, 0.88))
-		ci.draw_rect(Rect2(o, Vector2(390, 110)), Players.TEAM_COL[Players.team(i)] if teams else col, false, 6.0)
-		Minigame.text(ci, o + Vector2(130, 36), Players.NAMES[i], 36, col)
-		if teams: Players.team_sign(ci, o + Vector2(30, 78), Players.team(i), 17.0)
-		for k in 3: _balloon(ci, o + Vector2(88 + k * 42, 80), 14.0, col if k < ps[i].b.size() else Color("4a4668"))
-		Minigame.text(ci, o + Vector2(305, 56), str(ps[i].pts), 76, col)
+	for i in n: draw_board(ci, i, TOP[i], Vector2(134, 38))
+	draw_panel(ci, Rect2(846, 14, 228, 108), Color("fff4e2"))
+	draw_clock(ci, Vector2(960, 68), left, 10.0, golden)
 	if teams:
-		for k in 2:
-			var i := range(n).filter(func(q): return Players.team(q) == k)[0] as int
-			Minigame.text(ci, Vector2(480 if k == 0 else 1440, 150), "%s  %d" % [Players.TEAM_NAME[k], _side_points(i)], 44, Players.TEAM_COL[k])
+		for k in 2: text(ci, Vector2(480 if k == 0 else 1440, 150), "%s  %d" % [Players.TEAM_NAME[k], _side_points(range(n).filter(func(q): return Players.team(q) == k)[0])], 44, Players.TEAM_COL[k])
 	draw_pops(ci)
-	if state == "count":
-		Minigame.text(ci, Vector2(960, 330), "BALLOON BATTLE", 120, Color("ffe66b"))
-		Minigame.text(ci, Vector2(960, 860), "Pop their balloons with your needle.  Button: dash", 50)
-		Minigame.text(ci, Vector2(960, 930), "A balloon of the leader counts double", 38, Color("ffe66b"))
-		Minigame.text(ci, Vector2(960, 598), str(3 - mini(2, int(t / 0.7))), 180)
-	elif state == "end":
-		var w: int = ranking[0]
-		Minigame.text(ci, Vector2(960, 420), (Players.TEAM_NAME[Players.team(w)] if teams else Players.NAMES[w]) + " WINS!", 140, Players.TEAM_COL[Players.team(w)] if teams else Players.COLORS[w])
+	draw_frame(ci, ARENA.get_center())
 
 # ---------------------------------------------------------------- the menu's photo, see arena_game.gd
 func photo_view() -> Array: return [Vector2(960, 600), 900.0]

@@ -14,7 +14,7 @@ func _ready() -> void:
 	Engine.max_physics_steps_per_frame = 400
 	b = load("res://games/builder.gd").new()
 	b.theme = args.get("theme", "garden")
-	b.folder = args.get("out", "user://test-tracks")
+	b.folder = args.get("out", OS.get_temp_dir() + "/tiny-racers-test-tracks")
 	var p := PackedVector2Array()
 	var a1 := randf_range(0.05, 0.22)
 	var a2 := randf_range(0.0, 0.14)

@@ -27,8 +27,9 @@ func step(dt: float) -> void:
 		var drop := false
 		b.wait = maxf(0.0, b.wait - dt)
 		if Players.is_bot(i):
-			var l: int = race.leader()
-			if l >= 0:
+			var foes := race.in_order().filter(func(j): return not race.mates(i, j))
+			if not foes.is_empty():
+				var l: int = foes[0]
 				var to: Vector2 = race.road.point(race.racers[l].prog + int(b.aim)) + Vector2(70, 0).rotated(race.clock * 2.0 + i) - race.cam.position - b.off
 				dir = (to / 120.0).limit_length(0.8)
 				drop = b.wait <= 0.0 and to.length() < 90.0 and randf() < 0.02
@@ -48,7 +49,7 @@ func step(dt: float) -> void:
 		if h.t < 0.25: continue   # still falling
 		for r: Racer in race.racers:
 			var c := r.car
-			if r.reached(h.p, 54.0, h.lvl) and not r.untouchable():
+			if not race.mates(r.i, h.by) and r.reached(h.p, 54.0, h.lvl) and not r.untouchable():
 				c.vel *= exp(-3.4 * dt)
 				if randf() < 0.25: race.puff(c.position, 1, Color("ffc93a"), 50)
 	honey = honey.filter(func(h): return h.t < LIFE)

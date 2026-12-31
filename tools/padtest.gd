@@ -1,12 +1,5 @@
-extends Node
+extends "res://tools/bench.gd"
 ## Controllers that vanish and come back, in the lobby and in a race. Prints PADTEST OK or what is wrong.
-var bad := 0
-func ok(what: String, yes: bool) -> void:
-	if yes: return
-	bad += 1
-	print("WRONG: ", what)
-func frames(k: int) -> void:
-	for i in k: await get_tree().physics_frame
 func tap(pad: int, b: int) -> void:
 	Players.fake_down = {pad: [b]}
 	await frames(4)
@@ -92,5 +85,22 @@ func _ready() -> void:
 	await frames(20)
 	await tap(0, 1)
 	ok("swapped OK button works", m.state == "race")
-	print("PADTEST OK" if bad == 0 else "PADTEST FAILED")
-	get_tree().quit()
+	# a new track is raced as the cars were chosen: without teams, whatever single races are set to
+	m.to_menu()
+	m.lobby.joined = []
+	Opt.setup["racers.teams"] = 1
+	m.chooser = "pad0"
+	m.enter_lobby("build")
+	m.lobby.join("pad1")
+	m.lobby._fill()
+	m.start("build")
+	var b = m.builder
+	ok("the first player builds", b.humans[b.pen] == 0)
+	Players.fake = [1]
+	await frames(3)
+	ok("controller gone: the next one gets the wheel", b.humans[b.pen] == 1)
+	Players.fake = [0, 1]
+	await frames(3)
+	m._track_built("somewhere")
+	ok("a new track: no teams", m.state == "play" and not m.game.plan.teams and not m.series.teams)
+	done()

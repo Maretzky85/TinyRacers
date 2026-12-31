@@ -27,14 +27,9 @@ func _slot(i: int) -> Dictionary:
 	return {"k": k, "v": v, "lat": clampf(race.road.side(c.position, me.prog), -70.0, 70.0)}
 
 func _start_glide(i: int, slot: Dictionary) -> void:
-	var me := race.racers[i]
-	me.glide = slot.merged({"from": me.car.position, "h": me.car.heading, "t": 0.0})
-	me.car.spin_t = 0.0
-	me.hook_t = 0.0
-	me.wants_cut = -1
-	me.on_cut = -1
+	race.racers[i].take_off(slot)
 
-## Moves a car whose `glide` is not empty.
+## Moves a car that is GLIDING.
 func fly(i: int, dt: float) -> void:
 	var me := race.racers[i]
 	var g: Dictionary = me.glide
@@ -51,12 +46,7 @@ func fly(i: int, dt: float) -> void:
 	c.z_index = 7
 	if randf() < 0.7: race.puff(c.position, 1, Players.COLORS[i], 40)
 	if g.t < FLIGHT: return
-	me.prog = k
-	c.vel = race.road.dir(k) * float(g.v)
-	c.z_index = 3
-	me.back_t = 1.3
-	me.lost_t = 0.0
-	me.glide = {}
+	me.touch_down()
 	race.puff(c.position, 8, Players.COLORS[i], 200)
 
 func step(dt: float) -> void:
@@ -68,7 +58,7 @@ func step(dt: float) -> void:
 		pending = {}
 		return
 	pending.t -= dt
-	if pending.t > 0.0 or race.racers[a].alt > 0.0 or race.racers[b].alt > 0.0: return
+	if pending.t > 0.0 or not race.racers[a].grounded() or not race.racers[b].grounded(): return
 	send({a: b, b: a})
 	pending = {}
 	Sfx.play("go", -3, 1.5)

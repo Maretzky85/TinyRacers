@@ -31,7 +31,6 @@ func step(dt: float) -> void:
 		event = str(race.opts.get("event", event))   # tools/demo.gd
 		event_t = 1.3
 		turn = randi() % 3
-		race.places.reset()
 		next_event = race.st_t + randf_range(7.0, 10.0)
 		Sfx.play("beep", 0, 1.5)
 

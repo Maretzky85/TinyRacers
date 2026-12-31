@@ -1,29 +1,22 @@
-extends Node
+extends "res://tools/bench.gd"
 ## The rules that many files rely on, asked directly: what a hit does to a car (racer.gd), the road (road.gd), what kind
 ## of race it gets (race_plan.gd) and the dash of the small games (arena_car.gd). Prints RULETEST OK or what is wrong.
 const Tracks = preload("res://games/tracks.gd")
-const Race = preload("res://games/racers.gd")
-const DT = 1.0 / 60.0
-var bad := 0
-var race: Race
 
-func ok(what: String, yes: bool) -> void:
-	if yes: return
-	bad += 1
-	print("WRONG: ", what)
 
 func _ready() -> void:
-	for i in 4: Players.roster.append({"dev": "bot", "classic": false, "hat": 0, "model": 0})
+	bots(4)
 	for id in ["hazards", "visitors", "luck", "bees"]: Opt.values[id] = true
 	for id in ["cuts", "crazy", "light"]: Opt.values[id] = false
 	await get_tree().process_frame
 	_hits()
 	_in_a_race()
+	_where()
+	_foes()
 	_road()
 	_plan()
 	_dash()
-	print("RULETEST OK" if bad == 0 else "RULETEST FAILED")
-	get_tree().quit()
+	done()
 
 # ---------------------------------------------------------------- hits
 ## A racer standing on the road of the first track.
@@ -45,7 +38,7 @@ func _hits() -> void:
 		match kind:
 			"star": r.star_t = 1.0
 			"giant": r.big_t = 1.0
-			_: r.glide = {"t": 0.0}
+			_: r.take_off({"k": 200, "lat": 0.0, "v": 0.0})
 		ok(kind + ": no spin", not r.hit(1.0) and r.car.spin_t <= 0.0)
 		ok(kind + ": no lightning", not r.zap() and r.zap_t <= 0.0)
 		ok(kind + ": keeps its bubble", r.bubble)
@@ -64,15 +57,6 @@ func _hits() -> void:
 	for k in 70: air.tick(DT)
 	ok("a star runs out in the air too", air.star_t == 0.0)
 
-func _start(o := {}) -> void:
-	if race: race.free()
-	seed(3)
-	race = Race.new()
-	race.opts = {"track": 10, "luck": 0, "weather": "none", "night": 0, "reverse": 0, "rule": ""}.merged(o, true)
-	add_child(race)
-	race.set_physics_process(false)
-	while race.state != "race" or race.st_t < 3.0: race._physics_process(DT)
-
 func _protect(r: Racer, how: String) -> void:
 	match how:
 		"star": r.star_t = 3.0
@@ -83,13 +67,13 @@ func _protect(r: Racer, how: String) -> void:
 func _in_a_race() -> void:
 	for how in ["none", "star", "giant", "bubble"]:
 		var safe: bool = how != "none"
-		_start()
+		start_race()
 		var r := race.racers[race.leader()]
 		_protect(r, how)
 		var v := r.car.vel.length()
 		race.luck.happen("cat")
 		ok("cat, protection: " + how, (r.car.vel.length() > v * 0.9) == safe and (r.car.spin_t <= 0.0) == safe)
-		_start()
+		start_race()
 		r = race.racers[race.leader()]
 		_protect(r, how)
 		var was := r.car.vel
@@ -97,12 +81,12 @@ func _in_a_race() -> void:
 		tram.merge({"st": "run", "t": tram.reach / tram.v, "pos": r.car.position, "hit": [], "spared": []}, true)
 		for k in 3: race.haz._cross(tram, 0.0)
 		ok("tram, protection: " + how, (r.car.vel == was) == safe)
-		_start()
+		start_race()
 		r = race.racers[race.leader()]
 		_protect(r, how)
 		race.presents.effect(race.in_order()[-1], "zap")
 		ok("lightning, protection: " + how, (r.zap_t <= 0.0) == safe)
-	_start()
+	start_race()
 	race.luck.happen("shuffle")
 	var f := race.racers[0]
 	ok("a shuffle sends cars flying", not f.glide.is_empty())
@@ -113,7 +97,7 @@ func _in_a_race() -> void:
 	ok("a rocket goes past a car that changes places", race.presents.rockets.size() == 1)
 	ok("which picks nothing up", f.item == "")
 	for teams in [0, 1]:   # 0 and 2 may be a team
-		_start({"teams": teams})
+		start_race({"teams": teams})
 		var pair := range(4).filter(func(i): return i == 0 or Players.team(i) == Players.team(0))
 		var a := race.racers[pair[0]]
 		var b := race.racers[pair[1]]
@@ -125,6 +109,78 @@ func _in_a_race() -> void:
 		ok("a giant flattens others but not its team mate, teams = %d" % teams, (b.car.spin_t > 0.0) == (teams == 0))
 	race.free()
 	race = null
+
+# ---------------------------------------------------------------- where a car is, whom it may touch
+func _where() -> void:
+	var road := Road.new(Tracks.get_track(0))
+	for back in ["put back", "changed places"]:
+		var r := _racer(road)
+		r.drift_t = 0.8
+		r.hook_t = 1.0
+		r.stuck_t = 1.0
+		r.lost_t = 1.0
+		r.on_cut = 0
+		r.wants_cut = 0
+		r.launch(300.0)
+		ok("a car in a jump is in play, but not on the road", r.in_play() and not r.grounded())
+		if back == "put back":
+			r.fall()
+			ok("a falling car is not there", not r.present() and r.alt == 0.0)
+			r.put_back(200)
+		else:
+			r.take_off({"k": 200, "lat": 0.0, "v": 300.0})
+			ok("changing places: there, but out of reach", r.present() and not r.in_play() and r.alt == 0.0)
+			r.touch_down()
+		ok(back + ": on the road", r.grounded() and r.prog >= 200 and r.glide.is_empty())
+		same(back + ": nothing it was in the middle of goes on", [r.drift_t, r.hook_t, r.stuck_t, r.lost_t, r.on_cut, r.wants_cut, r.valt], [0.0, 0.0, 0.0, 0.0, -1, -1, 0.0])
+	var g := _racer(road)
+	g.size = 1.6
+	g.put_back(200)
+	ok("a giant comes back as a giant", g.car.scale.x > 1.5)
+	start_race({"luck": 1})
+	var first := race.racers[race.leader()]
+	first.prog += 25
+	first.car.position = race.road.point(first.prog)
+	var was := first.prog
+	first.send_away(0.05)
+	step(5)
+	ok("a leader the UFO had is still close to where it was", first.present() and first.prog > was - 20)
+	Opt.values.drift = true
+	start_race()
+	for r in race.racers:
+		r.drift_t = 0.8
+		r.fall()
+	for k in 200:
+		step(1)
+		for r in race.racers:
+			if r.grounded() and r.back_t > 1.0 and r.car.boost_t > 0.0: ok("no turbo from a slide before the fall", false)
+
+func _foes() -> void:
+	for teams in [0, 1]:
+		var how := ", teams = %d" % teams
+		start_race({"teams": teams})
+		for i in 4: race.racers[i].prog = 5000 + i * 10   # 3 leads; 0 and 2 are a team, 1 and 3 the other
+		same("next one ahead" + how, range(4).map(race.next_foe), [1, 2, 3, -1])
+		race.racers[1].fall()
+		same("not one that is falling" + how, race.next_foe(0), 3 if teams else 2)
+		race.presents.effect(0, "hook")
+		same("the hook" + how, race.racers[0].hook_to, 3 if teams else 2)
+		race.presents.effect(3, "hook")
+		ok("nothing to pull the leader" + how, race.racers[3].hook_t <= 0.0)
+		race.racers[0].prog = 5025   # past car 2
+		race.presents.effect(0, "zap")
+		ok("lightning strikes opponents ahead only" + how, race.racers[3].zap_t > 0.0 and race.racers[2].zap_t <= 0.0)
+	Opt.values.luck = true
+	start_race({"luck": 1})
+	race.luck.next_event = INF
+	race.luck.event = ""
+	var order: Array = race.in_order()
+	race.presents.effect(order[-1], "swap")
+	ok("a swap is under way", race.places.busy())
+	race.luck.next_event = 0.0
+	step(2)
+	ok("and an event is announced", race.luck.event != "")
+	ok("the swap goes on", race.places.busy())
 
 # ---------------------------------------------------------------- road
 func _road() -> void:

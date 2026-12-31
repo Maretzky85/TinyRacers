@@ -4,7 +4,7 @@ extends RaceAddon
 ## lightning or hook does to the driving is in racers.gd, its timer in racer.gd.
 const ITEMS = {"boost": ["TURBO", "A burst of speed"], "rocket": ["ROCKET", "Hits the next car ahead"], "oil": ["OIL", "Drops a slippery patch behind you"],
 	"star": ["STAR", "Fast, and nothing can stop you"], "zap": ["LIGHTNING", "Slows everybody ahead"], "swap": ["SWAP", "Change places with the leader"],
-	"giant": ["GIANT", "Grow and flatten the others"], "bubble": ["BUBBLE", "Blocks the next hit"], "hook": ["HOOK", "Pulls you to the next car ahead"]}
+	"giant": ["GIANT", "Grow and flatten the others"], "bubble": ["BUBBLE", "Blocks the next hit"], "hook": ["HOOK", "Pulls you to the next opponent ahead"]}
 var boxes: Array = []           # {pos, t (>0: just taken), life (INF: comes back)}
 var oils: Array = []            # {pos, owner, t, lvl}
 var rockets: Array = []         # {pos, dir, k, owner, target, t}
@@ -86,22 +86,20 @@ func effect(i: int, kind: String) -> void:
 			me.bubble = true
 			Sfx.play("pop", -4, 0.8)
 		"hook":
-			var to := -1
-			for j in race.n:
-				if j != i and race.racers[j].present() and race.racers[j].prog > me.prog and (to < 0 or race.racers[j].prog < race.racers[to].prog): to = j
+			var to := race.next_foe(i)
 			if to >= 0:
 				me.hook_to = to
 				me.hook_t = Racer.HOOK
 				Sfx.play("rocket", -6, 1.6)
 			else: c.boost_t = 0.8
 		"zap":
-			for j in race.n:
-				if j != i and not race.mates(i, j) and race.racers[j].car.alive and race.racers[j].prog > me.prog and race.racers[j].zap():
+			for j in race.foes_ahead(i):
+				if race.racers[j].zap():
 					race.puff(race.racers[j].car.position, 10, Color("fff27a"), 220)
 			Sfx.play("boom", -8, 1.6)
 		"swap":
 			var l := race.leader()
-			if l >= 0 and l != i and race.racers[l].alt <= 0.0 and not race.places.busy():
+			if l >= 0 and l != i and race.racers[l].grounded() and not race.places.busy():
 				race.places.swap(i, l)
 				Sfx.play("beep", -4, 1.7)
 			else: c.boost_t = 0.8
@@ -109,10 +107,7 @@ func effect(i: int, kind: String) -> void:
 			oils.append({"pos": c.position - f * 60.0, "owner": i, "t": 0.0, "lvl": me.level()})
 			Sfx.play("splat", -3)
 		"rocket":
-			var tgt := -1
-			for j in race.n:
-				if j != i and not race.mates(i, j) and race.racers[j].present() and race.racers[j].prog > me.prog and (tgt < 0 or race.racers[j].prog < race.racers[tgt].prog): tgt = j
-			rockets.append({"pos": c.position + f * 45.0, "dir": f, "k": me.prog, "owner": i, "target": tgt, "t": 0.0})
+			rockets.append({"pos": c.position + f * 45.0, "dir": f, "k": me.prog, "owner": i, "target": race.next_foe(i), "t": 0.0})
 			Sfx.play("rocket", -3)
 
 func step(dt: float) -> void:

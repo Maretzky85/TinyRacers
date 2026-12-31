@@ -64,6 +64,17 @@ func _say(s: String) -> void:
 	note = s
 	note_t = 1.8
 
+## The wheel goes to the next player whose controller is there.
+func _pass_on() -> void:
+	for k in range(1, humans.size()):
+		var next := (pen + k) % humans.size()
+		if not Players.devices().has(Players.roster[humans[next]].dev): continue
+		pen = next
+		pen_t = TURN_TIME
+		_say("%s DRIVES!" % Players.NAMES[humans[pen]])
+		Sfx.play("go", -4, 1.3)
+		return
+
 func _physics_process(dt: float) -> void:
 	t += dt
 	note_t = maxf(0.0, note_t - dt)
@@ -74,6 +85,7 @@ func _physics_process(dt: float) -> void:
 	if Players.any_just("back"):
 		done.emit("")
 		return
+	if lock <= 0.0 and not Players.devices().has(Players.roster[humans[pen]].dev): _pass_on()   # the controller is gone
 	var who: int = humans[pen]
 	var inp: Dictionary
 	var undo := false
@@ -88,11 +100,7 @@ func _physics_process(dt: float) -> void:
 	if lock <= 0.0 and inp.throttle <= 0.0: return
 	if humans.size() > 1 and Opt.on("relay") and lock <= 0.0:
 		pen_t -= dt
-		if pen_t <= 0.0:
-			pen = (pen + 1) % humans.size()
-			pen_t = TURN_TIME
-			_say("%s DRIVES!" % Players.NAMES[humans[pen]])
-			Sfx.play("go", -4, 1.3)
+		if pen_t <= 0.0: _pass_on()
 	var ds := SPEED * dt
 	if lock > 0.0: lock -= ds
 	else: heading = wrapf(heading + clampf(inp.turn, -1.0, 1.0) * ds / RADIUS, -PI, PI)

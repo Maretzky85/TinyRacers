@@ -28,7 +28,7 @@ func draw(ci: Node2D) -> void:
 	var order := series.standings()
 	var last: bool = main.finished()
 	var win := series.winner()
-	var team: bool = main.teamed() and (main.game_id != "bombtag" or last)
+	var team: bool = series.teams and (main.game_id != "bombtag" or last)
 	var champ: String = Players.TEAM_NAME[Players.team(win)] if team else Players.NAMES[win]
 	var again := [["ok", "PLAY AGAIN"], ["start", "change rules or teams"], ["back", "menu"]]
 	if last and Opt.on("podium"):
@@ -54,7 +54,7 @@ func draw(ci: Node2D) -> void:
 		art.toy(ci, Vector2(r.position.x + 215, y), 2.2, col, sin(main.t * 8.0) * 0.2 if k == 0 else 0.0, Players.roster[i].get("model", 0), Hats.of(i), main.t)
 		art.ink(ci, Vector2(r.position.x + 540, y), Players.NAMES[i] + (" (bot)" if Players.is_bot(i) else ""), 50, col.darkened(0.35))
 		if series.is_series():
-			if main.teamed(): Players.team_sign(ci, Vector2(r.position.x + 790, y), Players.team(i), 26.0)   # the leading team is on top
+			if series.teams: Players.team_sign(ci, Vector2(r.position.x + 790, y), Players.team(i), 26.0)   # the leading team is on top
 			art.ink(ci, Vector2(r.position.x + 1090, y), str(series.points[i]), 64)
 			if series.gain[i] > 0: art.ink(ci, Vector2(r.position.x + 930, y), "+%d" % series.gain[i], 48, Color("2fa85a"))
 	if pick: _draw_offer(ci)

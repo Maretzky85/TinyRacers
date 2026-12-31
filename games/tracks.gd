@@ -121,7 +121,11 @@ static func remove_own(i: int) -> bool:
 	if f == "": return false
 	DirAccess.make_dir_recursive_absolute("user://tracks/removed")
 	var ok := DirAccess.rename_absolute(f, "user://tracks/removed/%d-%s" % [int(Time.get_unix_time_from_system()), f.get_file()]) == OK
-	if ok: reload()
+	if ok:
+		for cuts in [false, true]:   # its ghosts go with it, see trial.gd
+			var g := "%s.json" % _key(defs()[i], cuts).md5_text()
+			if FileAccess.file_exists("user://ghosts/" + g): DirAccess.rename_absolute("user://ghosts/" + g, "user://tracks/removed/ghost-" + g)
+		reload()
 	return ok
 
 ## Look again after a track was added or removed.

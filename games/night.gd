@@ -52,7 +52,7 @@ func _texture(beam: bool) -> ImageTexture:
 func _process(_d: float) -> void:
 	for i in race.n:
 		var c: Car = race.racers[i].car
-		heads[i].visible = c.alive and not race.racers[i].away
+		heads[i].visible = c.visible
 		heads[i].position = c.position
 		heads[i].rotation = c.rotation
 		heads[i].color = Color.from_hsv(fmod(race.clock * 1.5, 1.0), 0.5, 1.0) if race.racers[i].star_t > 0.0 else Color("fff0c4")

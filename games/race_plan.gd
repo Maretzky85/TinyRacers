@@ -18,23 +18,23 @@ var visitors := true
 var bees := true
 var _rule = null              # forced silly rule
 
-## opts: track (-1 = surprise), target, rounds, teams, trial, and to force something: reverse, weather, night, luck, rule
+## opts: track (-1 = surprise), target, rounds, short (part of a mix), teams, trial, and to force something: reverse, weather, night, luck, rule
 static func make(opts: Dictionary, players: int) -> RacePlan:
 	var p := RacePlan.new()
 	p.solo = opts.has("trial")
 	p.backwards = not p.solo and Opt.on("reverse") and randf() < 0.25
 	if opts.has("reverse"): p.backwards = int(opts.reverse) == 1
-	p.track = int(str(opts.get("track", -1)))
+	p.track = int(opts.get("track", -1))
 	if p.track < 0:
 		var all := range(Tracks.count())
-		if str(opts.get("night", 0)) == "1": all = all.filter(func(i): return Tracks.theme(i) != "darkroom")
+		if int(opts.get("night", 0)) == 1: all = all.filter(func(i): return Tracks.theme(i) != "darkroom")
 		p.track = all[randi() % all.size()]
 	p.track %= Tracks.count()
 	p.teams = players == 4 and int(opts.get("teams", 0)) == 1
-	p.target = int(str(opts.get("target", 9)))
+	p.target = int(opts.get("target", 9))
 	if p.teams: p.target = p.target * 5 / 3   # points of two players together
-	p.rounds = int(str(opts.get("rounds", 0)))
-	p.luck = str(opts.get("luck", 1)) != "0" and Opt.on("luck") and not p.solo
+	p.rounds = int(opts.get("rounds", 2 if int(opts.get("short", 0)) == 1 else 0))
+	p.luck = int(opts.get("luck", 1)) != 0 and Opt.on("luck") and not p.solo
 	p.hazards = Opt.on("hazards") and not p.solo
 	p.visitors = Opt.on("visitors") and not p.solo
 	p.bees = Opt.on("bees") and not p.solo
@@ -43,7 +43,7 @@ static func make(opts: Dictionary, players: int) -> RacePlan:
 		if theme in ["garden", "map"] and randf() < 0.35: p.weather = "rain" if randf() < 0.55 else "snow"
 		elif theme == "christmas" and randf() < 0.5: p.weather = "snow"
 	p.weather = str(opts.get("weather", p.weather))
-	if never_dark(p.track) == "": p.night = str(opts.get("night", int(Opt.on("night") and randf() < 0.25))) == "1"
+	if never_dark(p.track) == "": p.night = int(opts.get("night", int(Opt.on("night") and randf() < 0.25))) == 1
 	p._rule = opts.get("rule")
 	return p
 

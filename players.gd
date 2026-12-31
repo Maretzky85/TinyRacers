@@ -127,9 +127,6 @@ func unbind(dev: String) -> void:
 	hush[dev] = true
 	Opt.set_pad(slot[dev], keys[dev])
 
-func pad_label(dev: String) -> String:
-	return Input.get_joy_name(int(dev.substr(3))) if fake == null else "Test pad"
-
 func _axis(neg: bool, pos: bool) -> float:
 	return float(pos) - float(neg)
 
@@ -212,6 +209,10 @@ func team_marks(ci: CanvasItem, at: Array, s: float, start: bool) -> void:
 ## The easiest way to play (lobby: driving style). Always comes with the Lucky Charm.
 func princess(i: int) -> bool:
 	return roster[i].get("princess", false)
+
+## Has the Lucky Charm: every game is a little kinder to this one.
+func charm(i: int) -> bool:
+	return roster[i].get("charm", false)
 
 ## Small golden crown with pink stones that floats over the car.
 func tiara(ci: CanvasItem, p: Vector2, s := 1.0) -> void:

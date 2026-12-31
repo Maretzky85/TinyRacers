@@ -3,11 +3,11 @@ extends RefCounted
 ## What is played from the lobby to the podium: one game, a Minigame Mix or a Grand Prix. Knows which game comes next
 ## and who is ahead. No screens, no sound. Players are indexes into Players.roster, which says who is a bot and in
 ## which team. main.gd plays current(), calls record() with its ranking, then advance() unless is_last().
-const MIX_POINTS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
 const GP_POINTS = {4: [10, 7, 4, 2], 3: [10, 6, 3], 2: [10, 5], 1: [10]}
 var kind := "single"        # "single" | "mix" | "gp"
 var games: Array = []       # ids, in order
 var at := 0                 # the one being played, or just finished
+var teams := false          # 2 v 2
 var points: Array = []      # per player, whole match; stays 0 in a single game
 var gain: Array = []        # per player, from the last game
 var offer: Array = []       # Grand Prix, between two races: three tracks to choose from
@@ -22,6 +22,7 @@ func _init(what: String, ids: Array, opts: Dictionary, rules: Dictionary) -> voi
 	games = ids
 	_opts = opts
 	_rules = rules
+	teams = int(rules.get("teams", 0)) == 1
 	points.resize(Players.roster.size())
 	points.fill(0)
 	gain = points.duplicate()
@@ -39,7 +40,7 @@ static func mix(count: int, pool: Array, rules := {}) -> Match:
 			bag.shuffle()
 			if ids.size() > 0 and bag[-1] == ids[-1]: bag.reverse()
 		ids.append(bag.pop_back())
-	return Match.new("mix", ids, {"rounds": 2}, rules)
+	return Match.new("mix", ids, {"short": 1}, rules)
 
 static func grand_prix(races: int, track_count: int, rules := {}) -> Match:
 	var ids: Array = []
@@ -77,7 +78,7 @@ func record(ranking: Array) -> void:
 	_result = ranking
 	gain.fill(0)
 	if not is_series(): return
-	var table: Array = (GP_POINTS if kind == "gp" else MIX_POINTS)[ranking.size()]
+	var table: Array = (GP_POINTS if kind == "gp" else Ranking.POINTS)[ranking.size()]
 	for place in ranking.size():
 		gain[ranking[place]] = table[place] * (2 if is_last() else 1)
 		points[ranking[place]] += gain[ranking[place]]
@@ -101,19 +102,10 @@ func advance(pick := 0) -> void:
 func winner() -> int:
 	return standings()[0] if is_last() else _result[0]
 
+## Everybody who has won: the winner, in 2 v 2 with the partner.
+func winners() -> Array:
+	return range(points.size()).filter(func(i): return i == winner() or teams and Players.team(i) == Players.team(winner()))
+
 ## Best first. The last result breaks ties. In 2 v 2 the leading team stands before the other.
 func standings() -> Array:
-	var order := _result.duplicate()
-	if not is_series(): return order
-	var by_team := int(_rules.get("teams", 0)) == 1
-	var ahead := _team_ahead() if by_team else -1
-	order.sort_custom(func(a, b):
-		if by_team and Players.team(a) != Players.team(b): return Players.team(a) == ahead
-		return points[a] > points[b] if points[a] != points[b] else _result.find(a) < _result.find(b))
-	return order
-
-func _team_ahead() -> int:
-	var sum := [0, 0]
-	for i in points.size(): sum[Players.team(i)] += points[i]
-	if sum[0] == sum[1]: return Players.team(_result[0])
-	return 0 if sum[0] > sum[1] else 1
+	return Ranking.best_first(points, _result, teams) if is_series() else _result.duplicate()

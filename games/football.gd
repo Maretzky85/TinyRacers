@@ -11,6 +11,7 @@ const TIME = 90.0
 const TARGET = 5
 const LATE = 20.0
 const CAR_R = 29.0
+const CHARM_AIM = 0.25        # how far the Lucky Charm turns a shot towards the goal, the princess has 0.55
 ## radius, how hard it flies, rolling loss, name
 const BALLS = {"foot": [46.0, 1.0, 0.55, ""], "beach": [72.0, 1.15, 0.8, "BEACH BALL!"], "bowling": [40.0, 0.72, 0.25, "BOWLING BALL!"], "tennis": [30.0, 1.25, 0.4, "TENNIS BALL!"]}
 
@@ -52,7 +53,8 @@ var touched: Array[int] = []  # who had the ball, last one first
 var slow_t := 0.0
 var left := TIME
 var golden := false
-var last_team := 0
+var last_team := 0            # the side that has just scored or won
+var ranking: Array = []
 
 func _ready() -> void:
 	build(1)
@@ -61,15 +63,16 @@ func _ready() -> void:
 		pitch = SQUARE
 		goals.resize(n)
 		goals.fill(0)
-	gifts = str(opts.get("presents", 1)) != "0"
+	gifts = int(opts.get("presents", 1)) != 0
 	wall.resize(goals.size())
 	still(_draw_pitch)
 	Painter.make(world, _draw_under, 0)
 	Painter.make(world, _draw_over, 6)
 	Painter.make(self, _draw_hud, 20)
 	for i in n: cars.append(add_car(CAR, Player.new()))
-	left = float(opts.get("time", TIME))
-	if opts.has("rounds"): left = 60.0   # shorter as part of a mix
+	left = 60.0 if short() else float(opts.get("time", TIME))
+	title = "CAR FOOTBALL"
+	how = ("Push the ball into the other goal." if teams else "Guard your own goal, score in any other.") + "  Button = DASH and shoot"
 	Sfx.play_music("race")
 	_kickoff(_next_ball(true))
 
@@ -132,6 +135,10 @@ func step(dt: float) -> void:
 			if t > 2.0:
 				if not _tied() and (golden or goals.max() >= TARGET or left <= 0.0) or left < -70.0: _end()
 				else: _kickoff(_next_ball())
+		"end":
+			_cars(dt)
+			_move_ball(dt)
+			if t > 1.8: finish(ranking)
 
 func _play(dt: float) -> void:
 	var was := left
@@ -162,13 +169,10 @@ func _tied() -> bool:
 	return goals.size() > 1 and goals.count(goals.max()) > 1
 
 func _end() -> void:
-	var best := goals.find(goals.max())
-	var order := range(n)
-	order.sort_custom(func(a, b):
-		if teams and _team(a) != _team(b): return _team(a) == best
-		if not teams and goals[a] != goals[b]: return goals[a] > goals[b]
-		return cars[a].goals > cars[b].goals if cars[a].goals != cars[b].goals else a < b)
-	finish(order)
+	var scorers := Ranking.best_first(cars.map(func(c): return c.goals), Ranking.lots(n))
+	ranking = Ranking.best_first(range(n).map(func(i): return goals[_team(i)]), scorers, teams)
+	last_team = _team(ranking[0])
+	win(ranking[0])
 
 # ---------------------------------------------------------------- presents
 func _has(i: int, what: String) -> bool:
@@ -350,7 +354,7 @@ func bot(i: int, dt: float) -> Dictionary:
 	if c.think <= 0.0:
 		c.think = randf_range(0.4, 0.9)
 		c.off = Vector2.from_angle(randf() * TAU) * randf_range(0.0, 95.0) * (1.35 - skill)
-	if state == "goal": return Players.point_at(Vector2.from_angle(clock * 5.0 + i), c.heading)   # victory circles
+	if state != "play": return Players.point_at(Vector2.from_angle(clock * 5.0 + i), c.heading)   # victory circles
 	var mine := _own_goal(q)
 	var there := ball + bv * 0.28
 	var target := _own_goal(1 - q) if teams else _easiest(i, there)
@@ -414,10 +418,12 @@ func _move_ball(dt: float) -> void:
 		var rel := (c.vel - bv).dot(nn)
 		if rel <= 0.0: continue
 		var kick := rel * 1.45 * float(b[1]) * (1.35 if c.dashing() else 1.0) * (1.6 if _has(i, "boot") else 1.0) + 40.0
+		var aim := (_own_goal(1 - _team(i)) if teams else _easiest(i, ball)) - ball
 		if Players.princess(i):   # her shots know the way
-			var aim := (_own_goal(1 - _team(i)) if teams else _easiest(i, ball)) - ball
 			nn = nn.slerp(aim.normalized(), 0.55).normalized() if absf(nn.angle_to(aim)) < 2.6 else nn
 			kick *= 1.25
+		elif Players.charm(i):
+			if absf(nn.angle_to(aim)) < 1.2: nn = nn.slerp(aim.normalized(), CHARM_AIM).normalized()
 		bv = (bv + nn * kick).limit_length(1650.0 if _has(i, "boot") else 1250.0)
 		c.vel -= nn * rel * (0.55 if kind == "bowling" else 0.25)
 		touched.erase(i)
@@ -622,28 +628,24 @@ func _spots(ci: Node2D, r: float, size: float, col: Color) -> void:
 						p.append(ball + (c * r + e).limit_length(r))
 					if Geometry2D.triangulate_polygon(p).size() > 0: ci.draw_colored_polygon(p, col)
 
+func board(ci: Node2D, i: int, r: Rect2) -> void:
+	text(ci, r.position + Vector2(115, 98), ["left goal", "right goal", "top goal", "bottom goal"][i], 26)
+	text(ci, r.position + Vector2(265, 62), str(goals[i]), 84)
+
 func _draw_hud(ci: Node2D) -> void:
-	if teams: ci.draw_rect(Rect2(490, 0, 940, 96), Color(0.07, 0.06, 0.13, 0.85))
+	if teams:
+		draw_panel(ci, Rect2(490, 8, 940, 104), Color("fff4e2"))
+		for q in 2:
+			var s := -1.0 if q == 0 else 1.0
+			text(ci, Vector2(960 + s * 288, 60), Players.TEAM_NAME[q], 35, Players.TEAM_COL[q])
+			Players.team_sign(ci, Vector2(960 + s * 430, 60), q, 20.0)
+			text(ci, Vector2(960 + s * 135, 60), str(goals[q]), 74, Players.TEAM_COL[q])
 	else:
-		ci.draw_rect(Rect2(880, 0, 160, 80), Color(0.07, 0.06, 0.13, 0.85))
-		for k in n:   # one board per corner
-			var o := Vector2(25 if k % 2 == 0 else 1615, 25 if k < 2 else 925)
-			ci.draw_rect(Rect2(o, Vector2(280, 130)), Color(0.07, 0.06, 0.13, 0.85))
-			ci.draw_rect(Rect2(o, Vector2(280, 130)), _col(k), false, 6.0)
-			Minigame.text(ci, o + Vector2(105, 48), _side_name(k), 34, _col(k))
-			Minigame.text(ci, o + Vector2(105, 94), ["left goal", "right goal", "top goal", "bottom goal"][k], 24)
-			Minigame.text(ci, o + Vector2(232, 65), str(goals[k]), 80, _col(k))
-	for q in 2 if teams else 0:
-		var s := -1.0 if q == 0 else 1.0
-		Minigame.text(ci, Vector2(960 + s * 288, 47), _side_name(q), 35, _col(q))
-		Players.team_sign(ci, Vector2(960 + s * 440, 47), q, 20.0)
-		Minigame.text(ci, Vector2(960 + s * 135, 47), str(goals[q]), 74, _col(q))
-	var hot := left < LATE
-	Minigame.text(ci, Vector2(960, 47), "GOLD" if golden else str(maxi(0, ceili(left))), 46 if golden else 60, Color("ffcf3a") if golden else Color("ff8a5c") if hot else Color.WHITE)
+		draw_panel(ci, Rect2(860, 8, 200, 104), Color("fff4e2"))
+		for i in n: draw_board(ci, i, CORNERS[i], Vector2(115, 48))
+	draw_clock(ci, Vector2(960, 60), left, LATE, golden)
 	draw_pops(ci)
-	if state == "count" and clock < 2.0:
-		Minigame.text(ci, Vector2(960, 330), "CAR FOOTBALL", 120, Color("ffe66b"))
-		Minigame.text(ci, Vector2(960, 800), "Push the ball into the other goal. Button: dash and shoot" if teams else "Guard your own goal, score in any other. Button: dash and shoot", 46)
+	draw_frame(ci, MID, 200.0 if teams else 8.0)   # all for all: somebody stands in front of the top goal
 
 # ---------------------------------------------------------------- the menu's photo, see arena_game.gd
 func photo_view() -> Array: return [Vector2(500, 585), 860.0]

@@ -1,17 +1,12 @@
-extends Node
+extends "res://tools/bench.gd"
 ## lobby.gd without any screen: joining, seats, colours, teams, practice. Prints LOBBYTEST OK or what is wrong.
 const OK = 0
 const BACK = 1
 const UP = 11
 const DOWN = 12
 const RIGHT = 14
-var bad := 0
 var said := ""          # what step() answered last
 var l := Lobby.new()
-func ok(what: String, yes: bool) -> void:
-	if yes: return
-	bad += 1
-	print("WRONG: ", what)
 func tap(pad: int, b: int) -> void:
 	said = ""
 	Players.fake_down = {pad: [b]}
@@ -97,5 +92,4 @@ func _ready() -> void:
 	l.open("pad0", false, false)
 	await tap(0, BACK)
 	ok("the last one goes back to the menu", said == "back" and who() == ["pad0"])
-	print("LOBBYTEST OK" if bad == 0 else "LOBBYTEST FAILED")
-	get_tree().quit()
+	done()
