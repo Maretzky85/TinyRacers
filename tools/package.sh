@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds what goes on sikoramarek.com: build/release/tiny-racers-<version>-{windows.exe,linux.AppImage,mac.zip} + SHA256SUMS.
-# The version comes from project.godot. Uploading is by hand: the admin panel -> Releases (README of homelab-iac, "homepage").
+# Builds the same files as on sikoramarek.com, to try them here or copy them to a Steam Deck: build/release/tiny-racers-<version>-{windows.exe,linux.AppImage,mac.zip} + SHA256SUMS.
+# The version comes from project.godot. Nothing is uploaded from here: pushing a tag release-<version> is the release. The site
+# then makes its own builds and offers them to all players within minutes, with the text of the tag as notes. So test first.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)
