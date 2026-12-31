@@ -26,16 +26,22 @@ func draw(ci: Node2D) -> void:
 			art.toy(ci, r.position + Vector2(215, 130 if sides else 153), 3.5 if sides else 4.4, col.lerp(Color("b9bfd0"), 0.45), -0.25, 0, 0, 0.0)
 			art.ink(ci, r.position + Vector2(215, 345), "BOT", 60, col.darkened(0.25))
 			if sides: _team_band(ci, r, i, who)
-			art.ink(ci, r.position + Vector2(215, 480), "WANT TO PLAY?", 34)
-			var x := r.position.x + 215
-			Hint.draw(ci, Vector2(x, r.position.y + 575), "pad?", "ok", 92, fmod(main.t, 1.0) > 0.65)
-			Hint.draw(ci, Vector2(x - 72, r.position.y + 685), "kb1", "ok", 50)
-			Hint.draw(ci, Vector2(x + 72, r.position.y + 685), "kb2", "ok", 50)
+			_invite(ci, r.position + Vector2(215, 480))
 		else:
 			art.box(ci, r, Color(1, 1, 1, 0.35), 18, 4, Color(1, 1, 1, 0.7))
 			art.ink(ci, r.get_center(), "EMPTY", 44, Color(art.INK, 0.4))
 	if main.lobby.full_t > 0.0 and sides: art.tape(ci, Vector2(960, 960), "THAT TEAM IS FULL: PICK THE OTHER ONE", 38, Color("ff9a9a"))
 	else: Hint.row(ci, Vector2(960, 985), [["ud", "line"], ["lr", "change"], ["ok", "ready"], ["back", "back" if main.lobby.joined.size() < 2 else "leave"]], main.hint_dev(), 34)
+
+## Who can still join, and with which button: only devices that are not in yet, each with its own mapping.
+func _invite(ci: Node2D, at: Vector2) -> void:
+	var free: Array = Players.devices().filter(func(d): return not main.lobby.joined.any(func(j): return j.dev == d))
+	if free.is_empty(): return
+	art.ink(ci, at, "WANT TO PLAY?", 34)
+	var pads := free.filter(func(d): return d.begins_with("pad"))
+	var kbs := free.filter(func(d): return d.begins_with("kb"))
+	if not pads.is_empty(): Hint.draw(ci, at + Vector2(0, 95), Hint.who(pads), "ok", 92, fmod(main.t, 1.0) > 0.65)
+	for k in kbs.size(): Hint.draw(ci, at + Vector2((k - (kbs.size() - 1) * 0.5) * 144, 95 if pads.is_empty() else 205), kbs[k], "ok", 50)
 
 func _team_band(ci: Node2D, r: Rect2, i: int, who: Array) -> void:
 	var team: int = who[i]
