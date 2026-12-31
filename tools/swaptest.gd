@@ -53,7 +53,7 @@ func last() -> Car:
 	return cars()[race.haz._last()]
 
 func _ready() -> void:
-	for i in 4: Players.roster.append({"dev": "bot", "classic": false, "score": 0, "hat": 0, "model": 0})
+	for i in 4: Players.roster.append({"dev": "bot", "classic": false, "hat": 0, "model": 0})
 	for id in ["hazards", "visitors"]: Opt.values[id] = true
 	for id in ["cuts", "bees", "crazy"]: Opt.values[id] = false
 	await get_tree().process_frame

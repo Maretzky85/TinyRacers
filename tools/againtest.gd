@@ -30,14 +30,14 @@ func _ready() -> void:
 		ok(id + " started", m.state == "play" and Players.roster.size() == 4)
 		var before: Array = Players.roster.map(func(r): return [r.dev, r.team, r.model])
 		ok(id + " my team", before[0][1] == 1 and before.filter(func(b): return b[1] == 1).size() == 2)
-		if m.mix.size() > 0 and m.mix_pos >= 0: m.mix_pos = m.mix.size() - 1
+		m.series.at = m.series.games.size() - 1
 		m._on_finished([2, 0, 1, 3])
 		await get_tree().create_timer(1.8).timeout
 		await press(KEY_ENTER)
-		ok(id + " again", m.state == "play" and m.pending == id and m.mix_pos == (0 if id in ["gp", "mix"] else -1))
+		ok(id + " again", m.state == "play" and m.pending == id and m.series.at == 0 and m.series.is_series() == (id in ["gp", "mix"]))
 		ok(id + " same players", Players.roster.map(func(r): return [r.dev, r.team, r.model]) == before)
-		ok(id + " scores are zero", Players.roster.all(func(r): return r.score == 0))
-		if m.mix_pos >= 0: m.mix_pos = m.mix.size() - 1
+		ok(id + " scores are zero", m.series.points == [0, 0, 0, 0])
+		m.series.at = m.series.games.size() - 1
 		m._on_finished([2, 0, 1, 3])
 		await get_tree().create_timer(1.3).timeout
 		await press(KEY_ESCAPE)

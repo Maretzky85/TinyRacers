@@ -8,7 +8,7 @@ func _ready() -> void:
 		var kv := a.split("=")
 		if kv.size() == 2: args[kv[0]] = kv[1]
 	seed(int(args.get("seed", "1")))
-	for i in 4: Players.roster.append({"dev": "bot", "classic": false, "score": 0, "model": i})
+	for i in 4: Players.roster.append({"dev": "bot", "classic": false, "model": i})
 	Engine.time_scale = float(args.get("speed", "20"))
 	Engine.physics_ticks_per_second = int(60.0 * Engine.time_scale)
 	Engine.max_physics_steps_per_frame = 400

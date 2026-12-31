@@ -7,7 +7,7 @@ var NAMES: Array = ["RED", "BLUE", "YELLOW", "GREEN"]
 const EMPTY = {"dir": Vector2.ZERO, "action": false, "alt": false, "start": false, "back": false,
 	"action_just": false, "alt_just": false, "start_just": false, "back_just": false,
 	"gas": false, "brake": false, "nx": 0, "ny": 0, "nx_just": 0, "ny_just": 0}
-var roster: Array = []   # [{dev:String, classic:bool, score:int}]
+var roster: Array = []   # [{dev:String, classic:bool, ...}]; points are in match.gd
 var st: Dictionary = {}
 const TEAM_COL = [Color("ffe66b"), Color("c38bff")]
 const TEAM_NAME = ["TEAM SUN", "TEAM MOON"]

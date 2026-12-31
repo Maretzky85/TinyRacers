@@ -10,8 +10,6 @@ const Tracks = preload("res://games/tracks.gd")
 const MenuArt = preload("res://screens.gd")
 var TRACKS: Array = ["RANDOM"] + Tracks.names()
 const GPS = [3, 5, 7]
-const GP_POINTS = {4: [10, 7, 4, 2], 3: [10, 6, 3], 2: [10, 5], 1: [10]}
-const BONUS = {4: [3, 2, 1, 0], 3: [3, 1, 0], 2: [2, 0], 1: [1]}
 var state := "menu"
 var joined: Array = []      # [{dev, classic, ready}]
 var total := 4              # players including bots
@@ -26,16 +24,9 @@ var crowd: Array = []       # everybody else, while one player practises
 var ask_remove := false     # own track: the button must be pressed twice
 var game: Minigame
 var game_id := ""
-var mix: Array = []
-var mix_pos := -1           # -1 = single game
-var ranking: Array = []
-var gp := false             # Grand Prix: the mix machinery, but only races
+var series: Match           # what is being played, or was last
 var gp_sel := 1
-var gp_used: Array = []     # track numbers already raced
-var gp_pick: Array = []     # three tracks to choose from
-var gp_cur := 1
-var gp_who := 0             # who chooses: the last human
-var gain: Array = []
+var offer_sel := 1
 var t := 0.0
 var paused := false
 var ui: Painter
@@ -103,13 +94,13 @@ func _physics_process(dt: float) -> void:
 			elif Players.any_just("start"): _set_pause(true)
 		"result":
 			if choosing():
-				var s := Players.get_state(Players.roster[gp_who].dev)
+				var s := Players.get_state(Players.roster[series.picker].dev)
 				if s.nx_just != 0:
-					gp_cur = posmod(gp_cur + int(s.nx_just), gp_pick.size())
+					offer_sel = posmod(offer_sel + int(s.nx_just), series.offer.size())
 					Sfx.play("bump", -8)
 				if t > 1.0 and s.action_just or t > 20.0: _next()
 				elif _menu_just("back") and t > 1.0: _to_menu()
-			elif t > (1.6 if finished() else 1.0) and _menu_just("action") or mix_pos >= 0 and mix_pos < mix.size() - 1 and t > 7.0: _next()
+			elif t > (1.6 if finished() else 1.0) and _menu_just("action") or not finished() and t > 7.0: _next()
 			elif _menu_just("back") and t > 1.0: _to_menu()
 			elif finished() and _menu_just("start") and t > 1.0: _again_other()
 
@@ -229,8 +220,8 @@ func _lobby() -> void:
 	if joined.size() > 0 and joined.all(func(j): return j.ready):
 		Players.roster = []
 		var side := team_list()
-		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "princess": j.princess, "model": j.model, "hat": j.hat, "score": 0})
-		while not solo and Players.roster.size() < (4 if teamed() else total): Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size(), "score": 0})
+		for j in joined: Players.roster.append({"dev": j.dev, "classic": j.classic, "charm": j.charm, "princess": j.princess, "model": j.model, "hat": j.hat})
+		while not solo and Players.roster.size() < (4 if teamed() else total): Players.roster.append({"dev": "bot", "classic": false, "model": randi() % CarModels.LIST.size(), "hat": randi() % Hats.LIST.size()})
 		for i in Players.roster.size(): Players.roster[i]["team"] = side[i]
 		Sfx.play("go")
 		if teamed(): _go("versus")
@@ -432,10 +423,7 @@ func _track_built(path: String) -> void:
 	sel = 0
 	race_sel = 0
 	pending = "racers"
-	for r in Players.roster: r.score = 0
-	mix_pos = -1
-	gp = false
-	_launch("racers", _with({"track": track_sel - 1}))
+	_play(Match.single("racers", {"track": track_sel - 1}, Opt.answers(pending)))
 
 const Controllers = preload("res://controllers.gd")
 var controllers: Controllers
@@ -466,106 +454,56 @@ func _choose(id: String) -> void:
 	if id == "build":
 		_build_track()
 		return
-	if id == "practice":
-		mix_pos = -1
-		gp = false
-		_launch("racers", {"trial": 1, "track": trial_sel, "weather": "none", "night": 0})
-		return
-	for r in Players.roster: r.score = 0
-	mix_pos = -1
-	gp = id == "gp"
-	if gp:
-		mix = []
-		for k in GPS[gp_sel]: mix.append("racers")
-		mix_pos = 0
-		gp_used = [randi() % Tracks.count()]
-		_launch("racers", _with({"rounds": 3, "track": gp_used[0]}))
-		return
-	if id == "mix":
-		mix = []
-		var bag: Array = []
-		while mix.size() < int(Opt.answers("mix").games):
-			if bag.is_empty():
-				bag = entries.filter(func(e): return GAMES.has(e))
-				bag.shuffle()
-				if mix.size() > 0 and bag[-1] == mix[-1]: bag.reverse()
-			mix.append(bag.pop_back())
-		mix_pos = 0
-		_launch(mix[0], _with({"rounds": 2}))
-	else:
-		_launch(id, _with({"track": track_sel - 1} if id == "racers" else {}))
+	var rules := Opt.answers(id)
+	match id:
+		"practice": _play(Match.single("racers", {"trial": 1, "track": trial_sel, "weather": "none", "night": 0}))
+		"gp": _play(Match.grand_prix(GPS[gp_sel], Tracks.count(), rules))
+		"mix": _play(Match.mix(int(rules.games), entries.filter(func(e): return GAMES.has(e)), rules))
+		"racers": _play(Match.single(id, {"track": track_sel - 1}, rules))
+		_: _play(Match.single(id, {}, rules))
 
-## o plus what was answered on the setup screen.
-func _with(o: Dictionary) -> Dictionary:
-	o.merge(Opt.answers("gp" if gp else "mix" if mix_pos >= 0 else pending))
-	return o
+func _play(what: Match) -> void:
+	series = what
+	_launch()
 
-func _launch(id: String, o: Dictionary) -> void:
-	game_id = id
-	game = load("res://games/%s.gd" % id).new()
-	game.opts = o
+func _launch() -> void:
+	game_id = series.id()
+	game = load("res://games/%s.gd" % game_id).new()
+	game.opts = series.opts()
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	game.finished.connect(_on_finished)
 	add_child(game)
-	Players.standin = not o.has("trial")
+	Players.standin = not game.opts.has("trial")
 	_go("play")
 
 func _on_finished(r: Array) -> void:
-	ranking = r
-	gain = []
-	gain.resize(r.size())
-	gain.fill(0)
-	if mix_pos >= 0:
-		var mul := 2 if mix_pos == mix.size() - 1 else 1
-		for k in r.size():
-			gain[r[k]] = (GP_POINTS if gp else BONUS)[r.size()][k] * mul
-			Players.roster[r[k]].score += gain[r[k]]
-		if mix_pos == mix.size() - 1:
-			ranking = r.duplicate()
-			var sum := [0, 0]
-			for i in r.size(): sum[Players.team(i)] += Players.roster[i].score
-			var ahead: int = 0 if sum[0] > sum[1] or sum[0] == sum[1] and Players.team(r[0]) == 0 else 1
-			ranking.sort_custom(func(a, b):
-				if teamed() and Players.team(a) != Players.team(b): return Players.team(a) == ahead
-				return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else r.find(a) < r.find(b))
-	if gp and mix_pos < mix.size() - 1: _offer()
-	if (mix_pos < 0 or mix_pos == mix.size() - 1) and not Players.is_bot(ranking[0]): Opt.add_win(Players.NAMES[ranking[0]])
-	Players.standin = mix_pos >= 0 and mix_pos < mix.size() - 1
+	series.record(r)
+	offer_sel = 1
+	if finished() and not Players.is_bot(series.winner()): Opt.add_win(Players.NAMES[series.winner()])
+	Players.standin = not finished()
 	_drop_game.call_deferred()
 	Sfx.play("win")
 	Sfx.play_music("menu")
 	_go("result")
 
 ## Grand Prix: whoever is last (of the humans) picks the next track out of three.
-func _offer() -> void:
-	var free := range(Tracks.count()).filter(func(k): return not gp_used.has(k))
-	free.shuffle()
-	gp_pick = free.slice(0, 3)
-	gp_cur = 1
-	var who := range(Players.roster.size()).filter(func(i): return not Players.is_bot(i))
-	who.sort_custom(func(a, b): return Players.roster[a].score < Players.roster[b].score)
-	gp_who = who[0] if not who.is_empty() else 0
-
 func choosing() -> bool:
-	return gp and mix_pos >= 0 and mix_pos < mix.size() - 1 and Opt.on("vote")
+	return not series.offer.is_empty() and Opt.on("vote")
 
 func _drop_game() -> void:
 	if is_instance_valid(game): game.queue_free()
 	game = null
 
 func _next() -> void:
-	if mix_pos >= 0 and mix_pos < mix.size() - 1:
-		mix_pos += 1
-		if gp:
-			var k: int = gp_pick[gp_cur if Opt.on("vote") else 0]
-			gp_used.append(k)
-			_launch("racers", _with({"rounds": 3, "track": k}))
-		else: _launch(mix[mix_pos], _with({"rounds": 2}))
-	else: _rematch()
+	if finished():
+		_rematch()
+		return
+	series.advance(offer_sel if choosing() else 0)
+	_launch()
 
 ## That was the last game of the match, not one in the middle of a mix or Grand Prix.
 func finished() -> bool:
-	return mix_pos < 0 or mix_pos == mix.size() - 1
+	return series.is_last()
 
 ## The same game with the same players, cars, teams and rules. Without a player (tests) back to the menu.
 func _rematch() -> void:

@@ -273,25 +273,23 @@ func draw_update(ci: Node2D, m: Node) -> void:
 
 # ---------------------------------------------------------------- results
 func draw_result(ci: Node2D, m: Node) -> void:
-	var ranking: Array = m.ranking
+	var series: Match = m.series
+	var order := series.standings()
 	var last: bool = m.finished()
-	var win: int = ranking[0]
+	var win := series.winner()
 	var team: bool = m.teamed() and (m.game_id != "bombtag" or last)
 	var champ: String = Players.TEAM_NAME[Players.team(win)] if team else Players.NAMES[win]
 	var again := [["ok", "PLAY AGAIN"], ["start", "change rules or teams"], ["back", "menu"]]
 	if last and Opt.on("podium"):
-		Podium.draw(ci, ranking, m.t, champ + (" WINS THE GRAND PRIX!" if m.gp else " WINS!"))
-		if m.mix_pos >= 0 and m.t > 2.0:
-			for k in ranking.size(): Minigame.text(ci, Vector2([960, 600, 1320, 1690][k], 990), "%d points" % Players.roster[ranking[k]].score, 25)
+		Podium.draw(ci, order, m.t, champ + (" WINS THE GRAND PRIX!" if series.kind == "gp" else " WINS!"))
+		if series.is_series() and m.t > 2.0:
+			for k in order.size(): Minigame.text(ci, Vector2([960, 600, 1320, 1690][k], 990), "%d points" % series.points[order[k]], 25)
 		if m.t > 1.0: Hint.row(ci, Vector2(960, 1043), again, m.hint_dev(), 28)
 		return
 	_ground(ci)
 	var pick: bool = m.choosing()
-	var head: String = champ + (" WINS!" if last else " WINS RACE %d!" % (m.mix_pos + 1) if m.gp else " TAKES " + NAMES.get(m.game_id, "IT") + "!")
+	var head: String = champ + (" WINS!" if last else " WINS RACE %d!" % (series.at + 1) if series.kind == "gp" else " TAKES " + NAMES.get(m.game_id, "IT") + "!")
 	tape(ci, Vector2(960, 90), head, _fit(head, 84, 1500), Players.COLORS[win])
-	var order: Array = ranking.duplicate()
-	if m.mix_pos >= 0 and not last:
-		order.sort_custom(func(a, b): return Players.roster[a].score > Players.roster[b].score if Players.roster[a].score != Players.roster[b].score else ranking.find(a) < ranking.find(b))
 	var h := 118.0 if pick else 165.0
 	for k in order.size():
 		var i: int = order[k]
@@ -304,27 +302,27 @@ func draw_result(ci: Node2D, m: Node) -> void:
 		ink(ci, Vector2(r.position.x + 55, y), str(k + 1), 64, Color.WHITE)
 		_toy(ci, Vector2(r.position.x + 215, y), 2.2, col, sin(m.t * 8.0) * 0.2 if k == 0 else 0.0, Players.roster[i].get("model", 0), Hats.of(i), m.t)
 		ink(ci, Vector2(r.position.x + 540, y), Players.NAMES[i] + (" (bot)" if Players.is_bot(i) else ""), 50, col.darkened(0.35))
-		if m.mix_pos >= 0:
-			ink(ci, Vector2(r.position.x + 1090, y), str(Players.roster[i].score), 64)
-			if m.gain[i] > 0: ink(ci, Vector2(r.position.x + 930, y), "+%d" % m.gain[i], 48, Color("2fa85a"))
+		if series.is_series():
+			ink(ci, Vector2(r.position.x + 1090, y), str(series.points[i]), 64)
+			if series.gain[i] > 0: ink(ci, Vector2(r.position.x + 930, y), "+%d" % series.gain[i], 48, Color("2fa85a"))
 	if pick: _draw_offer(ci, m)
 	elif last: Hint.row(ci, Vector2(960, 960), again, m.hint_dev(), 36)
 	else:
-		var next: String = m.mix[m.mix_pos + 1]
-		Hint.row(ci, Vector2(960, 950), [["ok", "next (%d of %d): %s%s" % [m.mix_pos + 2, m.mix.size(), NAMES.get(next, next), "   DOUBLE POINTS!" if m.mix_pos + 1 == m.mix.size() - 1 else ""]]], m.hint_dev(), 42)
+		var next: String = series.games[series.at + 1]
+		Hint.row(ci, Vector2(960, 950), [["ok", "next (%d of %d): %s%s" % [series.at + 2, series.games.size(), NAMES.get(next, next), "   DOUBLE POINTS!" if m.series.doubled_next() else ""]]], m.hint_dev(), 42)
 
 func _draw_offer(ci: Node2D, m: Node) -> void:
-	var col: Color = Players.COLORS[m.gp_who]
-	var dev: String = Players.roster[m.gp_who].dev
-	Hint.row(ci, Vector2(960, 690), [["lr", "%s PICKS THE NEXT TRACK%s" % [Players.NAMES[m.gp_who], " (DOUBLE POINTS!)" if m.mix_pos + 1 == m.mix.size() - 1 else ""]], ["ok", "go"]], dev, 34, true, col)
-	for k in m.gp_pick.size():
-		var on: bool = k == m.gp_cur
+	var col: Color = Players.COLORS[m.series.picker]
+	var dev: String = Players.roster[m.series.picker].dev
+	Hint.row(ci, Vector2(960, 690), [["lr", "%s PICKS THE NEXT TRACK%s" % [Players.NAMES[m.series.picker], " (DOUBLE POINTS!)" if m.series.doubled_next() else ""]], ["ok", "go"]], dev, 34, true, col)
+	for k in m.series.offer.size():
+		var on: bool = k == m.offer_sel
 		var base := Transform2D([-0.03, 0.02, 0.035][k % 3] if not on else 0.0, Vector2.ONE * (1.05 if on else 0.95), 0.0, Vector2(440 + k * 520, 898))
 		_paper(ci, base, Vector2(470, 310), 1.0 if on else 0.0)
 		var pic := Rect2(-191, -143, 382, 243)
-		var tex := track(m.gp_pick[k])
+		var tex := track(m.series.offer[k])
 		if tex: ci.draw_texture_rect(tex, pic, false)
 		else: ci.draw_rect(pic, Color("dfe6ef"))
-		var name: String = Tracks.names()[m.gp_pick[k]]
+		var name: String = Tracks.names()[m.series.offer[k]]
 		ink(ci, Vector2(0, 128), name, _fit(name, 32, 430))
 		ci.draw_set_transform_matrix(Transform2D())
