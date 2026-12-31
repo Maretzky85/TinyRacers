@@ -137,15 +137,15 @@ static func draw(ci: CanvasItem, m: int, col: Color, t := 0.0) -> void:
 			box(ci, Rect2(-25, -11, 23, 22), dark, 4)
 			box(ci, Rect2(-23, -9, 19, 18), Color("f4f4ee"), 3)
 			for y in [-5.0, 5.0]: ci.draw_circle(Vector2(28, y), 2.8, LAMP)
-		"duck":   # floats on a ring in the player's colour
+		"duck":   # all of it in the player's colour, on a darker ring with white stripes
 			ci.draw_circle(Vector2.ZERO, 25.0, dark)
-			ci.draw_circle(Vector2.ZERO, 23.5, col)
+			ci.draw_circle(Vector2.ZERO, 23.5, col.darkened(0.2))
 			for k in 6: ci.draw_arc(Vector2.ZERO, 20.5, k * TAU / 6, k * TAU / 6 + 0.42, 6, Color(1, 1, 1, 0.8), 5.0)
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-14, -8), Vector2(-27, 0), Vector2(-14, 8)]), Color("f2b705"))
-			ci.draw_circle(Vector2(-3, 0), 15.0, Color("ffd21f"))
-			for y in [-1.0, 1.0]: ci.draw_arc(Vector2(-6, 7 * y), 7.0, PI * 0.15 * y, PI * 0.95 * y, 10, Color("e0a500"), 2.5)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(-14, -8), Vector2(-27, 0), Vector2(-14, 8)]), dark)
+			ci.draw_circle(Vector2(-3, 0), 15.0, col)
+			for y in [-1.0, 1.0]: ci.draw_arc(Vector2(-6, 7 * y), 7.0, PI * 0.15 * y, PI * 0.95 * y, 10, dark, 2.5)
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(16, -6), Vector2(31, -4), Vector2(31, 4), Vector2(16, 6)]), Color("ff7a1f"))
-			ci.draw_circle(Vector2(11, 0), 10.5, Color("ffdf4a"))
+			ci.draw_circle(Vector2(11, 0), 10.5, hi)
 			for y in [-5.5, 5.5]: ci.draw_circle(Vector2(15, y), 2.2, Color("22222a"))
 		"cheese":
 			wheels(ci, -18, 12, 16, Vector2(13, 8))
