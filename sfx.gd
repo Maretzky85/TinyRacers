@@ -86,7 +86,7 @@ func _song(k: int) -> void:
 	music.stream = s
 	music.play()
 
-## "race", "menu", "dance", or "" to stop.
+## "race", "menu", or "" to stop.
 func play_music(n: String) -> void:
 	if muted: return
 	if n != "" and juke > songs.size():

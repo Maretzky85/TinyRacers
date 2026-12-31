@@ -154,10 +154,6 @@ class Song:
     def snare(s, b, g=.5):
         t = T(.18); s.put(b, fade(noise(len(t), 900, 6500) * np.exp(-t * 22) + .5 * np.sin(2 * np.pi * 190 * t) * np.exp(-t * 28), .001), g)
 
-    def clap(s, b, g=.5):
-        t = T(.2); e = sum(np.where(t >= o, np.exp(-(t - o) * 90), 0) for o in (0, .012, .024)) + np.where(t > .03, np.exp(-(t - .03) * 24), 0)
-        s.put(b, fade(noise(len(t), 800, 4500) * e, .001), g)
-
     def hat(s, b, g=.12, d=.05):
         t = T(d); s.put(b, fade(noise(len(t), 6000, 13000) * np.exp(-t * 3.5 / d), .001, .005), g)
 
@@ -165,8 +161,7 @@ class Song:
 
 
 CH = {"C": (48, 52, 55), "Dm": (50, 53, 57), "Em": (52, 55, 59), "E": (52, 56, 59), "F": (53, 57, 60),
-      "G": (55, 59, 62), "Am": (57, 60, 64), "Am7": (57, 60, 64, 67), "D7": (54, 57, 60, 62),
-      "Fmaj": (53, 57, 60, 64), "E7": (52, 56, 59, 62)}
+      "G": (55, 59, 62), "Am": (57, 60, 64)}
 ROOT = {"C": 36, "D": 38, "E": 40, "F": 41, "G": 43, "A": 45}
 
 
@@ -215,34 +210,6 @@ def menu():
     s.save("menu")
 
 
-def dance():
-    s = Song(120, 16)
-    ch = ("Am7 D7 Am7 D7 Am7 D7 Fmaj E7 " * 2).split()
-    root = {"Am7": 33, "D7": 38, "Fmaj": 29, "E7": 28}
-    hook = ("A4 . C5 . D5 - . . D#5 D5 C5 . A4 . G4 . | A4 - . . . . C5 . D5 . C5 . A4 - - . |"
-            "A4 . C5 . D5 - . . D#5 D5 C5 . E5 - G5 . | F#5 - . D5 . . C5 . A4 - - - . . . . |"
-            "E5 . G5 . A5 - . . G5 E5 D5 . C5 . D5 . | F#5 - . . . . E5 . D5 . C5 . A4 - - . |"
-            "C5 . C5 . . A4 C5 . E5 - . C5 . . D5 . | E5 - . B4 . . D5 . G#4 - B4 - E5 - . . |")
-    s.line(0, hook, .25, .27, kind="pulse", dec=3, vib=.6)
-    s.line(32, hook, .25, .27, kind="pulse", dec=3, vib=.6)
-    s.line(32, hook.replace("5", "6").replace("4", "5"), .25, .08, kind="square", dec=5)
-    for bar, c in enumerate(ch):
-        b0, r, n = bar * 4, root[c], CH[c]
-        for q, o, d in ((0, 0, .6), (.75, 12, .2), (1.5, 0, .3), (1.75, 12, .2), (2.5, 10, .3), (2.75, 12, .2), (3.25, 7, .2), (3.5, 10, .4)):
-            s.note(b0 + q, r + o, d, .45, "tri", 4)
-            s.note(b0 + q, r + o, d, .22, "saw", 7, top=1800)
-        for q in (.5, 1.25, 2.25, 2.5, 3.5):  # clavinet stabs
-            for m in n: s.note(b0 + q, m + 12, .16, .07, "saw", 10, top=5000)
-        for q in range(4):  # four on the floor, very obvious
-            s.kick(b0 + q, 1.05)
-            s.hat(b0 + q + .5, .22, .11)
-            for k in (.25, .75): s.hat(b0 + q + k, .07)
-        for q in (1, 3): s.clap(b0 + q, .6)
-        if bar % 8 == 7:
-            for i in range(3): s.clap(b0 + 3.25 + i * .25, .35)
-    s.save("dance")
-
-
 def check():
     for f in sorted(os.listdir(OUT)):
         if not f.endswith(".wav"): continue
@@ -251,7 +218,7 @@ def check():
             x = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32767
         pk, msg = np.abs(x).max(), ""
         assert .3 < pk < .95, f
-        if f[:-4] in ("race", "menu", "dance"):
+        if f[:-4] in ("race", "menu"):
             seam, typ = abs(x[0] - x[-1]), np.percentile(np.abs(np.diff(x)), 99.9)
             assert seam <= typ, (f, seam, typ)
             msg = f"seam {seam:.4f} (p99.9 step {typ:.4f})"
@@ -262,4 +229,4 @@ def check():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    effects(); race(); menu(); dance(); check()
+    effects(); race(); menu(); check()
