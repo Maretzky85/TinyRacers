@@ -40,7 +40,7 @@ func setup(i: int, pos: Vector2, h: float) -> void:
 func feel() -> void:
 	soft = true
 	if not Opt.on("handling") or not Opt.on("models"): return
-	var id: String = CarModels.LIST[model()][0]
+	var id: String = CarModels.LIST[CarModels.of(idx)][0]
 	var f: Array = CarModels.FEEL[id]
 	max_speed = 640.0 * f[0]
 	accel = 900.0 * f[1]
@@ -137,23 +137,7 @@ func hit_static(a: Vector2, b: Vector2, r: float) -> float:
 
 var crown := false
 
-## Chosen in the lobby; bots get a random one. EXTRAS can switch models off.
-func model() -> int:
-	return int(Players.roster[idx].get("model", 0)) if Opt.on("models") and idx < Players.roster.size() else 0
-
 func _draw() -> void:
 	draw_set_transform(Vector2(3, 5).rotated(-rotation))
-	CarModels.shadow(self, model())
-	draw_set_transform(Vector2.ZERO)
-	var now := Time.get_ticks_msec() / 1000.0
-	CarModels.draw(self, model(), Players.COLORS[idx], now)
-	draw_set_transform(Vector2(-4, 0), 0.0, Vector2.ONE * 0.72)   # small: the colour must stay visible
-	if crown and Opt.on("hats"): Hats.crown(self)
-	else: Hats.draw(self, Hats.of(idx), Players.COLORS[idx], now)
-	draw_set_transform(Vector2.ZERO)
-
-func _box(r: Rect2, c: Color, rad: int) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = c
-	sb.set_corner_radius_all(rad)
-	draw_style_box(sb, r)
+	CarModels.shadow(self, CarModels.of(idx))
+	CarModels.player(self, Transform2D(), idx, Time.get_ticks_msec() / 1000.0, crown, Transform2D(0.0, Vector2.ONE * 0.72, 0.0, Vector2(-4, 0)))   # small: the colour must stay visible

@@ -27,7 +27,7 @@ func start(what: String) -> void:
 		k = race.racers[l].prog
 		for i in race.alive(): k = mini(k, race.racers[i].prog)
 		k -= 12
-		p = race.pts[posmod(k, race.np)]
+		p = race.road.point(k)
 
 func step(dt: float) -> void:
 	if kind == "": return
@@ -38,10 +38,6 @@ func step(dt: float) -> void:
 	if kind == "ufo": _ufo(dt, c)
 	else: _police(dt, l, c)
 
-func _can(i: int) -> bool:
-	var r: Racer = race.racers[i]
-	return r.grounded() and not r.untouchable() and r.back_t <= 0.0
-
 func _ufo(dt: float, c: Car) -> void:
 	if t < 2.3:   # follows, always a little late
 		var to: Vector2 = c.position + c.vel * 0.28 - p
@@ -50,9 +46,10 @@ func _ufo(dt: float, c: Car) -> void:
 	elif t - dt < 2.3:   # the beam stops and snaps up what is under it
 		var got := false
 		for i in race.n:
-			if not _can(i) or race.racers[i].car.position.distance_to(p) > BEAM: continue
-			if race.racers[i].bubble or Players.princess(i):
-				race.racers[i].hit(0.1)   # only pops the bubble
+			if not race.racers[i].fair_game() or race.racers[i].car.position.distance_to(p) > BEAM: continue
+			if race.racers[i].shrugs_off(): continue
+			if Players.princess(i):   # too fine for a UFO
+				race.racers[i].hit(0.1)
 				continue
 			got = true
 			race.racers[i].send_away(1.3)
@@ -70,14 +67,14 @@ func _police(dt: float, l: int, c: Car) -> void:
 	if beep <= 0.0 and t < 8.0:
 		beep = 0.32
 		Sfx.play("beep", -16, 1.5 if int(t / 0.32) % 2 else 1.15)
-	var here: Vector2 = race.pts[posmod(k, race.np)]
+	var here: Vector2 = race.road.point(k)
 	if p.distance_to(here) < 130.0: k += 1
 	var to: Vector2 = here
 	if k > race.racers[l].prog - 7: to = c.position
 	var sp := maxf(560.0, c.vel.length() * 1.32) if t < 8.0 else 120.0
 	v = v.lerp((to - p).normalized() * sp, 1.0 - exp(-5.5 * dt))
 	p += v * dt
-	if t < 8.0 and p.distance_to(c.position) < 52.0 and _can(l):
+	if t < 8.0 and p.distance_to(c.position) < 52.0 and race.racers[l].fair_game():
 		if race.racers[l].hit(0.8):
 			c.vel *= 0.5
 			race.say(p, Players.NAMES[l] + " BUSTED!", Players.COLORS[l])

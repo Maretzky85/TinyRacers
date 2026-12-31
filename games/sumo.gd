@@ -10,7 +10,7 @@ const WARN = 2.0
 const MELT_FROM = 16.0        # from here the rest melts away...
 const MELT_TO = 19.0          # ...to nothing, so a round can never last longer
 const ORBIT = 485.0
-const DASH_CD = 1.5
+const CAR = {"max_speed": 440.0, "accel": 1000.0, "grip": 4.2, "turn_rate": 4.6, "dash_every": 1.5, "dash_time": 0.38, "dash_push": 0.3, "dash_from": 520.0}
 const RELOAD = 2.5
 const KB_DECAY = 3.0
 ## title, hint, top colour, darker rim, side layers from the bottom, edge
@@ -65,13 +65,7 @@ func _ready() -> void:
 	var pers := PERSONA.duplicate()
 	pers.shuffle()
 	for i in n:
-		var car := Car.new()
-		car.max_speed = 440.0
-		car.accel = 1000.0
-		car.grip = 4.2
-		car.turn_rate = 4.6
-		world.add_child(car)
-		ps.append({"car": car, "kb": Vector2.ZERO, "cd": 0.0, "dash": 0.0, "st": "on", "ang": 0.0, "reload": 0.0,
+		ps.append({"car": add_car(CAR), "kb": Vector2.ZERO, "st": "on", "ang": 0.0, "reload": 0.0,
 			"pts": 0, "think": 0.0, "goal": Vector2.ZERO, "want": false, "per": pers[i % 4], "fall": 0.0, "wait": 0.0, "flash": 0.0})
 	var cols := [Color("ff8fb8"), Color("fff1cf"), Color("8fe0d2"), Color("ffd06b")]
 	for i in 150:
@@ -104,15 +98,14 @@ func _start_round() -> void:
 	for i in n:
 		var p: Dictionary = ps[i]
 		var a := TAU * (i + 0.5) / n + (round_no - 1) * TAU / n - PI
-		var car: Car = p.car
+		var car: ArenaCar = p.car
 		car.setup(i, C + Vector2.from_angle(a) * 270.0, wrapf(a + PI, -PI, PI))
 		car.scale = Vector2.ONE * CAR_SCALE
 		car.z_index = 3
 		car.modulate = Color.WHITE
 		p.st = "on"
 		p.kb = Vector2.ZERO
-		p.cd = 0.4 * randf()
-		p.dash = 0.0
+		car.wait = 0.4 * randf()
 		p.think = 0.0
 		p.want = false
 
@@ -126,12 +119,12 @@ func step(dt: float) -> void:
 			rt += dt
 			_update_arena()
 			_arena_moves(dt)
-			_update_players(dt, true)
+			_update_players(dt)
 			_check_falls()
 			if n - fallen.size() <= (1 if n > 1 else 0) or teams and _one_team_left():
 				_end_round()
 		"end":
-			_update_players(dt, false)
+			_update_players(dt)
 			if t > (1.9 if _is_last() else 1.5):
 				if _is_last(): finish(ranking)
 				else: _start_round()
@@ -250,13 +243,13 @@ func _break_ring(a: float, b: float) -> void:
 		puff(C + Vector2.from_angle(randf() * TAU) * randf_range(b, a), Vector2.from_angle(randf() * TAU) * 70, randf_range(5, 14), Color(ARENAS[arena][2]).lightened(0.2), 0.7)
 
 # ---------------------------------------------------------------- players
-func _update_players(dt: float, playing: bool) -> void:
+func _update_players(dt: float) -> void:
 	for i in n:
 		var p: Dictionary = ps[i]
 		var car: Car = p.car
 		p.flash = maxf(0.0, p.flash - dt)
 		match p.st:
-			"on": _drive_car(i, p, car, dt, playing)
+			"on": _drive_car(i, p, dt)
 			"fall":
 				p.fall += dt
 				car.position += (car.vel * 0.45 + p.kb * 0.35) * dt
@@ -270,26 +263,17 @@ func _update_players(dt: float, playing: bool) -> void:
 					p.wait = randf_range(0.2, 1.0)
 					Sfx.play("pop")
 					for k in 12: puff(car.position, Vector2.from_angle(randf() * TAU) * 150, 12, Color(1, 1, 1, 0.8), 0.5)
-			"ghost": _update_ghost(i, p, dt, playing)
+			"ghost": _update_ghost(i, p, dt)
 	for a in n:
 		for b in range(a + 1, n):
 			if ps[a].st == "on" and ps[b].st == "on": _bump(a, b, dt)
 	_update_balls(dt)
 
-func _drive_car(i: int, p: Dictionary, car: Car, dt: float, playing: bool) -> void:
-	var inp := {"turn": 0.0, "throttle": 0.0, "item": false}
-	if state == "play":
-		if Players.is_bot(i): inp = _bot(i, p, car, dt)
-		else: inp = Players.drive_input(i, car.heading)
-	p.cd = maxf(0.0, p.cd - dt)
-	p.dash = maxf(0.0, p.dash - dt)
-	if inp.item and p.cd <= 0.0 and (playing or Players.is_bot(i)):
-		p.cd = DASH_CD
-		p.dash = 0.38
-		car.boost_t = 0.3
-		car.vel = Vector2.from_angle(car.heading) * maxf(car.vel.dot(Vector2.from_angle(car.heading)) + 220.0, 520.0)
-		Sfx.play("boost", -5, randf_range(0.95, 1.1))
-	if p.dash > 0.0 and randf() < 0.7:
+func _drive_car(i: int, p: Dictionary, dt: float) -> void:
+	var car: ArenaCar = p.car
+	var inp := controls(i, car, dt)
+	car.button(dt, inp.item)
+	if car.dashing() and randf() < 0.7:
 		puff(car.position - Vector2.from_angle(car.heading) * 34, -car.vel * 0.15 + Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf_range(8, 15), Players.COLORS[i].lightened(0.55), 0.35)
 	car.drive(dt, inp.turn, inp.throttle, 1.0, 0.28 if arena == "ice" else 1.0)
 	var kb: Vector2 = p.kb
@@ -312,8 +296,8 @@ func _bump(a: int, b: int, dt: float) -> void:
 	pair_cd[key] = maxf(0.0, pair_cd.get(key, 0.0) - dt)
 	var A: Dictionary = ps[a]
 	var B: Dictionary = ps[b]
-	var ca: Car = A.car
-	var cb: Car = B.car
+	var ca: ArenaCar = A.car
+	var cb: ArenaCar = B.car
 	var d := cb.position - ca.position
 	var dist := d.length()
 	if dist >= RAD * 2.0: return
@@ -327,10 +311,10 @@ func _bump(a: int, b: int, dt: float) -> void:
 	pair_cd[key] = 0.18
 	var push_a := maxf(0.0, va.dot(nn))          # how hard a drives into b
 	var push_b := maxf(0.0, -vb.dot(nn))
-	var on_b := (110.0 + push_a * 0.95) * (1.45 if A.dash > 0.0 else 1.0) * _power(a) / _sturdy(b)
-	var on_a := (110.0 + push_b * 0.95) * (1.45 if B.dash > 0.0 else 1.0) * _power(b) / _sturdy(a)
-	if A.dash > 0.0 and B.dash <= 0.0: on_a *= 0.45     # a dash that lands does not throw you back
-	if B.dash > 0.0 and A.dash <= 0.0: on_b *= 0.45
+	var on_b := (110.0 + push_a * 0.95) * (1.45 if ca.dashing() else 1.0) * _power(a) / _sturdy(b)
+	var on_a := (110.0 + push_b * 0.95) * (1.45 if cb.dashing() else 1.0) * _power(b) / _sturdy(a)
+	if ca.dashing() and not cb.dashing(): on_a *= 0.45     # a dash that lands does not throw you back
+	if cb.dashing() and not ca.dashing(): on_b *= 0.45
 	if mates(a, b):   # friends only nudge each other
 		on_a *= 0.35
 		on_b *= 0.35
@@ -338,10 +322,8 @@ func _bump(a: int, b: int, dt: float) -> void:
 	B.kb = (B.kb as Vector2) * 0.3 + nn * on_b
 	ca.vel -= nn * ca.vel.dot(nn) * 0.75
 	cb.vel -= nn * cb.vel.dot(nn) * 0.75
-	A.dash = 0.0
-	B.dash = 0.0
-	ca.boost_t = 0.0
-	cb.boost_t = 0.0
+	ca.stop_dash()
+	cb.stop_dash()
 	var hard := maxf(on_a, on_b)
 	A.flash = 0.12 if on_a > 350.0 else 0.0
 	B.flash = 0.12 if on_b > 350.0 else 0.0
@@ -405,7 +387,7 @@ func _aim(p: Dictionary) -> Vector2:
 			best = ang
 	return Vector2.from_angle(best)
 
-func _update_ghost(i: int, p: Dictionary, dt: float, playing: bool) -> void:
+func _update_ghost(i: int, p: Dictionary, dt: float) -> void:
 	p.reload = maxf(0.0, p.reload - dt)
 	if state != "play": return
 	var want := Vector2.ZERO
@@ -420,7 +402,7 @@ func _update_ghost(i: int, p: Dictionary, dt: float, playing: bool) -> void:
 	else:
 		var s: Dictionary = Players.get_state(Players.roster[i].dev)
 		want = s.dir
-		fire = s.action_just and playing
+		fire = s.action_just
 	if want.length() > 0.2:
 		var diff := angle_difference(p.ang, want.angle())
 		p.ang += clampf(diff * 6.0, -2.4, 2.4) * dt
@@ -449,7 +431,9 @@ func _update_balls(dt: float) -> void:
 	balls = balls.filter(func(b): return b.t < 1.35)
 
 # ---------------------------------------------------------------- bots
-func _bot(i: int, p: Dictionary, car: Car, dt: float) -> Dictionary:
+func bot(i: int, dt: float) -> Dictionary:
+	var p: Dictionary = ps[i]
+	var car: ArenaCar = p.car
 	var per: Dictionary = p.per
 	p.think -= dt
 	if p.think <= 0.0:
@@ -476,7 +460,7 @@ func _bot(i: int, p: Dictionary, car: Car, dt: float) -> Dictionary:
 				p.goal = to.normalized().rotated(randf_range(-per.wobble, per.wobble))
 				var aligned := fwd.dot(to.normalized()) > 0.93
 				var land := (car.position + fwd * 210.0 - C).length()
-				if aligned and to.length() < 230.0 and p.cd <= 0.0 and (land < safe or to.length() < 120.0) and randf() < per.dash:
+				if aligned and to.length() < 230.0 and car.wait <= 0.0 and (land < safe or to.length() < 120.0) and randf() < per.dash:
 					p.want = true
 	for s in spots:   # out of the hot fat
 		var d: Vector2 = car.position - s.pos
@@ -676,13 +660,7 @@ func _draw_floor(ci: Node2D) -> void:
 func _draw_under(ci: Node2D) -> void:
 	for i in n:
 		var p: Dictionary = ps[i]
-		if p.st != "on": continue
-		var pos: Vector2 = p.car.position
-		var col: Color = Players.COLORS[i]
-		ci.draw_circle(pos, 47, Color(col, 0.20))
-		ci.draw_arc(pos, 47, 0, TAU, 40, Color(0, 0, 0, 0.35), 8)
-		if p.cd > 0.0: ci.draw_arc(pos, 47, -PI / 2, -PI / 2 + TAU * (1.0 - p.cd / DASH_CD), 40, Color(1, 1, 1, 0.75), 6)
-		else: ci.draw_arc(pos, 47, 0, TAU, 40, col.lightened(0.35), 7)
+		if p.st == "on": draw_dial(ci, p.car)
 
 func _draw_top(ci: Node2D) -> void:
 	draw_puffs(ci)
@@ -702,15 +680,8 @@ func _draw_top(ci: Node2D) -> void:
 		ci.draw_circle(b.pos - Vector2(0, h * 0.4), 18, Color.WHITE)
 	if state == "end" and round_no > 0:
 		var w: Dictionary = ps[last_order[0]]
-		if w.st == "on": _draw_crown(ci, w.car.position + Vector2(0, -62 - absf(sin(clock * 6.0)) * 14))
+		if w.st == "on": draw_crown(ci, w.car, 62.0)
 	draw_pops(ci)
-
-func _draw_crown(ci: Node2D, c: Vector2) -> void:
-	var pts := PackedVector2Array([Vector2(-32, 16), Vector2(-36, -18), Vector2(-16, -2), Vector2(0, -28), Vector2(16, -2), Vector2(36, -18), Vector2(32, 16)])
-	for i in pts.size(): pts[i] += c
-	ci.draw_colored_polygon(pts, Color("ffd23c"))
-	pts.append(pts[0])
-	ci.draw_polyline(pts, Color("6b4300"), 5, true)
 
 func _draw_ghost(ci: Node2D, i: int, p: Dictionary) -> void:
 	var g := _ghost_pos(p)

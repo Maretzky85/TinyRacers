@@ -13,9 +13,9 @@ const LIVES = 3
 const FUSE_MIN = 6.0
 const FUSE_MAX = 11.0
 const NO_BACK = 0.6
-const DASH_CD = 2.2
 const SPEED = 520.0
 const HOLDER_SPEED = 585.0
+const CAR = {"max_speed": SPEED, "accel": 1050.0, "grip": 4.6, "turn_rate": 4.5, "dash_every": 2.2, "dash_time": 0.32, "dash_push": 0.28, "dash_from": 560.0}
 const PERSONA = [
 	{"think": 0.12, "wobble": 0.08, "fear": 520.0, "dash": 0.7},
 	{"think": 0.20, "wobble": 0.22, "fear": 400.0, "dash": 0.5},
@@ -49,17 +49,11 @@ func _ready() -> void:
 	var pers := PERSONA.duplicate()
 	pers.shuffle()
 	for i in n:
-		var car := Car.new()
-		car.accel = 1050.0
-		car.grip = 4.6
-		car.turn_rate = 4.5
-		car.max_speed = SPEED
-		car.z_index = 3
-		world.add_child(car)
+		var car := add_car(CAR)
 		var pos: Vector2 = SPAWNS[i % 4]
 		car.setup(i, pos, (ARENA.get_center() - pos).angle())
 		car.scale = Vector2.ONE * CAR_SCALE
-		ps.append({"car": car, "kb": Vector2.ZERO, "cd": 0.0, "dash": 0.0, "lives": LIVES + 2 * int(Players.princess(i)), "out_at": INF, "held": 0.0,
+		ps.append({"car": car, "kb": Vector2.ZERO, "lives": LIVES + 2 * int(Players.princess(i)), "out_at": INF, "held": 0.0,
 			"hop": 0.0, "safe": 0.0, "think": 0.0, "goal": Vector2.RIGHT, "want": false, "per": pers[i % 4]})
 	Sfx.play_music("race")
 	count_down(INTRO)
@@ -76,11 +70,11 @@ func step(dt: float) -> void:
 	match state:
 		"play":
 			left = maxf(0.0, left - dt)
-			_update_cars(dt, true)
+			_update_cars(dt)
 			_update_bomb(dt)
 			if state == "play" and left <= 0.0: _end()
 		"end":
-			_update_cars(dt, false)
+			_update_cars(dt)
 			if t > 1.8: finish(ranking)
 
 func _alive() -> Array:
@@ -191,28 +185,17 @@ func _bomb_pos() -> Vector2:
 	return Vector2(-500, -500)
 
 # ---------------------------------------------------------------- cars
-func _update_cars(dt: float, playing: bool) -> void:
+func _update_cars(dt: float) -> void:
 	for i in n:
 		var p: Dictionary = ps[i]
-		var car: Car = p.car
-		p.cd = maxf(0.0, p.cd - dt)
-		p.dash = maxf(0.0, p.dash - dt)
+		var car: ArenaCar = p.car
 		p.safe = maxf(0.0, p.safe - dt)
 		if p.hop > 0.0:
 			p.hop -= dt
 			if p.hop <= 0.0: _respawn(p)
-		var inp := {"turn": 0.0, "throttle": 0.0, "item": false}
-		if state == "play":
-			if Players.is_bot(i): inp = _bot(i, p, car, dt)
-			else: inp = Players.drive_input(i, car.heading)
-		if inp.item and p.cd <= 0.0 and car.spin_t <= 0.0 and (playing or Players.is_bot(i)):
-			p.cd = DASH_CD
-			p.dash = 0.32
-			car.boost_t = 0.28
-			var f := Vector2.from_angle(car.heading)
-			car.vel = f * maxf(car.vel.dot(f) + 220.0, 560.0)
-			Sfx.play("boost", -7)
-		if p.dash > 0.0 and p.lives > 0: puff(car.position - Vector2.from_angle(car.heading) * 34, Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf_range(7, 14), Players.COLORS[i].lightened(0.5), 0.3)
+		var inp := controls(i, car, dt)
+		car.button(dt, inp.item)
+		if car.dashing() and p.lives > 0: puff(car.position - Vector2.from_angle(car.heading) * 34, Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf_range(7, 14), Players.COLORS[i].lightened(0.5), 0.3)
 		car.max_speed = HOLDER_SPEED if holder == i else SPEED
 		car.drive(dt, inp.turn, inp.throttle)
 		car.position += p.kb * dt
@@ -298,7 +281,9 @@ func _try_pass(from: int, to: int, nn: Vector2) -> void:
 	shake = maxf(shake, 5.0)
 
 # ---------------------------------------------------------------- bots
-func _bot(i: int, p: Dictionary, car: Car, dt: float) -> Dictionary:
+func bot(i: int, dt: float) -> Dictionary:
+	var p: Dictionary = ps[i]
+	var car: ArenaCar = p.car
 	var per: Dictionary = p.per
 	p.think -= dt
 	if p.think <= 0.0:
@@ -434,13 +419,7 @@ func _draw_under(ci: Node2D) -> void:
 		ci.draw_arc(hp, 74 + 22 * pul, 0, TAU, 48, Color(1, 0.45, 0.2, 0.9), 7)
 	for i in n:
 		var p: Dictionary = ps[i]
-		if p.lives <= 0: continue
-		var pos: Vector2 = p.car.position
-		var col: Color = Players.COLORS[i]
-		ci.draw_circle(pos, 47, Color(col, 0.20))
-		ci.draw_arc(pos, 47, 0, TAU, 40, Color(0, 0, 0, 0.35), 8)
-		if p.cd > 0.0: ci.draw_arc(pos, 47, -PI / 2, -PI / 2 + TAU * (1.0 - p.cd / DASH_CD), 40, Color(1, 1, 1, 0.75), 6)
-		else: ci.draw_arc(pos, 47, 0, TAU, 40, col.lightened(0.35), 7)
+		if p.lives > 0: draw_dial(ci, p.car)
 
 func _heart(ci: Node2D, c: Vector2, s: float, col: Color) -> void:
 	for pass_ in 2:
@@ -473,6 +452,7 @@ func _draw_top(ci: Node2D) -> void:
 		var p: Dictionary = ps[i]
 		var pos: Vector2 = p.car.position
 		if p.lives > 0:
+			if Players.princess(i): Players.tiara(ci, pos + Vector2(0, -56))
 			if p.safe > 0.0 and p.hop <= 0.0 and int(clock * 10.0) % 2 == 0: ci.draw_arc(pos, 56, 0, TAU, 40, Color.WHITE, 6)
 			if state != "count":
 				for h in p.lives: _heart(ci, pos + Vector2((h - (p.lives - 1) * 0.5) * 32, 68), 13, Players.COLORS[i].lightened(0.1))
@@ -485,13 +465,7 @@ func _draw_top(ci: Node2D) -> void:
 			var tp: Vector2 = ps[incoming].car.position
 			ci.draw_arc(tp, 70 + 50 * (1.0 - in_t / in_len), 0, TAU, 48, Color("ff5a3a"), 9)
 		_draw_bomb(ci, _bomb_pos(), 1.05 + 0.25 * u2 + 0.22 * pul, pul * (0.35 + 0.65 * u2))
-	if state == "end":
-		var c: Vector2 = ps[ranking[0]].car.position + Vector2(0, -66 - absf(sin(clock * 6.0)) * 14)
-		var pts := PackedVector2Array([Vector2(-32, 16), Vector2(-36, -18), Vector2(-16, -2), Vector2(0, -28), Vector2(16, -2), Vector2(36, -18), Vector2(32, 16)])
-		for i in pts.size(): pts[i] += c
-		ci.draw_colored_polygon(pts, Color("ffd23c"))
-		pts.append(pts[0])
-		ci.draw_polyline(pts, Color("6b4300"), 5, true)
+	if state == "end": draw_crown(ci, ps[ranking[0]].car, 66.0)
 	draw_pops(ci)
 
 func _draw_hud(ci: Node2D) -> void:

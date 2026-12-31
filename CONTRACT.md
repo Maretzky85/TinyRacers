@@ -3,9 +3,12 @@ Godot 4.8, GDScript, 2D, GL Compatibility. 1920x1080 logical screen, viewed on a
 4 local players: one skilled, two occasional, one beginner. One stick + one button. Missing humans are bots.
 - Everything is drawn in code (`_draw`) and built in code; no image files, no .tscn files, no Godot physics.
 - Read players.gd, sfx.gd, car.gd, minigame.gd first. Do NOT edit them, nor any file you don't own.
-- A game is `games/<name>.gd`, no class_name. On one screen: `extends ArenaGame` (games/arena_game.gd: 3-2-1, shake, puffs, floating texts, teams), logic in `step(dt)`. Anything else: `extends Minigame`, logic in `_physics_process(dt)`.
+- A game is `games/<name>.gd`, no class_name. On one screen: `extends ArenaGame` (games/arena_game.gd: 3-2-1, shake, puffs, floating texts, teams), logic in `step(dt)`, cars from `add_car(CAR)` (games/arena_car.gd: the dash and its wait), `controls(i, car, dt)` for what a player wants, `bot(i, dt)` for the bots. Anything else: `extends Minigame`, logic in `_physics_process(dt)`.
 - The menu's photo of an ArenaGame is painted by the game itself: `photo_view()`, `draw_photo(ci)`, `draw_toys(ci, base, t)`. It is made but never started then: no `_ready`, `n` = 0.
 - A track comes finished from `Tracks.get_track(i)`; `games/track_picture.gd` paints all of it.
+- The race: `games/race_plan.gd` decides what kind of race it is, `racers.gd` builds and runs it, `driver.gd` steers (humans and bots), `road.gd` answers questions about the road, `race_addon.gd` is the base of everything extra.
+- What a hit does is decided in `games/racer.gd` only: star and giant stop everything, a bubble stops one hit of any kind, a car that is changing places cannot be touched and picks nothing up. Ask `reached()`, `fair_game()`, `shrugs_off()`, `hit()`, `zap()`; add only sound, smoke and push.
+- A player's car with its hat: `CarModels.player(ci, transform, i, t)`.
 - A menu screen is one file in `menus/` (`extends MenuScreen`: `open()`, `step(dt)`, `draw(ci)`) and one line in `main.gd`. Who plays is in `lobby.gd`, which knows no screens.
 - Human input: `Players.get_state(Players.roster[i].dev)` -> dir, action, action_just...; car steering: `Players.drive_input(i, heading)`.
   Bots: `Players.is_bot(i)`; write decent, beatable, imperfect bots.
@@ -18,6 +21,7 @@ Godot 4.8, GDScript, 2D, GL Compatibility. 1920x1080 logical screen, viewed on a
 
 ## Testing
 Headless run-through: `timeout 120 godot --headless --path ~/projects/tiny-racers res://tools/demo.tscn -- game=NAME speed=8 seed=1` prints FINISHED; any SCRIPT ERROR is a failure.
+Rules of hits, road, race plan and dash: `tools/ruletest.tscn` prints RULETEST OK. Everything: `tools/check.sh`.
 Screenshots: `timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" godot --path ~/projects/tiny-racers --audio-driver Dummy res://tools/demo.tscn -- game=NAME shots=/abs/existing/dir every=4` then look at the PNGs.
 New class_name scripts need one `timeout 60 godot --headless --path ~/projects/tiny-racers --import` first.
 

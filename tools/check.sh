@@ -15,6 +15,7 @@ timeout 60 godot --headless --path . res://tools/mixtest.tscn -- gp > "$D/gp.txt
 timeout 60 godot --headless --path . res://tools/padtest.tscn > "$D/pads.txt" 2>&1 &
 timeout 60 godot --headless --path . res://tools/againtest.tscn > "$D/again.txt" 2>&1 &
 timeout 60 godot --headless --path . res://tools/swaptest.tscn > "$D/swap.txt" 2>&1 &
+timeout 60 godot --headless --path . res://tools/ruletest.tscn > "$D/rules.txt" 2>&1 &
 timeout 60 godot --headless --path . res://tools/matchtest.tscn > "$D/match.txt" 2>&1 &
 timeout 60 godot --headless --path . res://tools/lobbytest.tscn > "$D/lobby.txt" 2>&1 &
 timeout 60 godot --headless --path . res://tools/phototest.tscn > "$D/photo.txt" 2>&1 &
@@ -23,7 +24,7 @@ tools/updater.sh > "$D/updater.txt" 2>&1 &
 wait
 bad=0
 for f in "$D"/*.txt; do
-  if ! grep -qE 'FINISHED|MIX DONE|PADTEST OK|AGAINTEST OK|SWAPTEST OK|MATCHTEST OK|LOBBYTEST OK|PHOTOTEST OK|BUILT |updater ok' "$f" || grep -qE 'SCRIPT ERROR|updater FAILED|ERROR: .*(triangul|polygon)' "$f"; then
+  if ! grep -qE 'FINISHED|MIX DONE|PADTEST OK|AGAINTEST OK|SWAPTEST OK|RULETEST OK|MATCHTEST OK|LOBBYTEST OK|PHOTOTEST OK|BUILT |updater ok' "$f" || grep -qE 'SCRIPT ERROR|updater FAILED|ERROR: .*(triangul|polygon)' "$f"; then
     bad=1; echo "--- $(basename "$f")"; grep -E 'ERROR|TIMEOUT|WRONG|FAIL|at:' "$f" | sort | uniq -c | head -8
   fi
 done

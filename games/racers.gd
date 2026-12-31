@@ -1,7 +1,7 @@
 extends Minigame
 ## Micro Machines rules: shared camera. Falling off the screen costs a heart and you drop back in with the pack;
 ## no hearts left = out until the next round. Last car standing takes the round.
-## opts: track (index into Tracks.names(), -1 = random), target (points to win), rounds (>0: stop after that many rounds)
+## opts: see race_plan.gd, which decides everything about the race before it is built.
 const Tracks = preload("res://games/tracks.gd")
 const TrackPicture = preload("res://games/track_picture.gd")
 const Night = preload("res://games/night.gd")
@@ -11,11 +11,9 @@ var guests = null
 const Shortcuts = preload("res://games/shortcuts.gd")
 var gates: Array = []           # barrier of each shortcut {p, d, shut 0..1, closing}
 var gate_told := false
-const RULES = {"ice": "THE ROAD IS ICE!", "giant": "EVERYBODY IS HUGE!", "rockets": "ROCKETS FOR EVERYONE!", "turbo": "TURBO ROUND!", "tiny": "TINY TINY RACERS!"}
 var rule := ""                  # this round's silly rule
 const Trial = preload("res://games/trial.gd")
 var trial = null                # practice mode, see trial.gd
-var haz_on := false
 const Tiles = preload("res://games/tiles.gd")
 const Bees = preload("res://games/bees.gd")
 var bees = null
@@ -37,22 +35,19 @@ const ROUND_CAP = 45.0
 const LUCKY_CAP = 32.0    # with luck on: whoever is ahead when the clock hits zero
 
 var trk: Dictionary
-var pts: PackedVector2Array
-var np := 0
+var plan: RacePlan               # what kind of race this is
+var road: Road
 var racers: Array[Racer] = []
+var drivers: Array[Driver] = []   # who steers them
 var addons: Array[RaceAddon] = []   # those in play, in the order they are called
 var pops: Array = []            # {pos (screen), s, col, t}
 var no_human_t := 0.0
 var clock := 0.0
-var backwards := false
 const SLOW = 1.1                # seconds of slow motion when a round is won
 var slow_t := 0.0
 var photo: ImageTexture = null  # the winning moment
 var photo_t := 0.0
-var teams := false              # 2 v 2, see Players.team()
-var sky = null                  # Weather node or null; opts.weather = rain / snow / none forces it
-var night := false              # opts.night = 1 / 0 forces it
-var lucky := true               # opts.luck = 0 turns off events, wild presents and bonus stars
+var sky = null                  # Weather node or null
 var jackpot := 1                # this round's points are multiplied by this
 var bonus: Array = []           # [{who, text}] at the end of the match
 const BONUS = {"falls": "MOST FALLS", "hits": "UNLUCKIEST DRIVER", "air": "LONGEST FLIGHT", "gifts": "PRESENT HUNTER", "bumps": "BUMPER CAR"}
@@ -65,8 +60,6 @@ var state := "count"
 var st_t := 0.0
 var start_i := 0
 var round_no := 0
-var target := 9
-var rounds := 0
 var last_beep := 9
 var last_winner := 0
 
@@ -78,19 +71,9 @@ func _part(script: GDScript) -> RaceAddon:
 	return p
 
 func _ready() -> void:
-	var ti := int(str(opts.get("track", -1)))
-	var solo := opts.has("trial")
-	haz_on = Opt.on("hazards") and not solo
-	backwards = not solo and Opt.on("reverse") and randf() < 0.25
-	if opts.has("reverse"): backwards = int(opts.reverse) == 1   # tools/demo.gd
-	trk = Tracks.get_track(ti if ti >= 0 else randi() % Tracks.count(), backwards)
-	target = int(str(opts.get("target", 9)))
-	rounds = int(str(opts.get("rounds", 0)))
-	lucky = str(opts.get("luck", 1)) != "0" and Opt.on("luck") and not solo
-	teams = n == 4 and int(opts.get("teams", 0)) == 1
-	if teams: target = target * 5 / 3   # points of two players together
-	pts = trk.pts
-	np = pts.size()
+	plan = RacePlan.make(opts, n)
+	trk = Tracks.get_track(plan.track, plan.backwards)
+	road = Road.new(trk)
 	var picture := TrackPicture.new()
 	picture.track = trk
 	picture.clock = func(): return clock
@@ -106,26 +89,20 @@ func _ready() -> void:
 		add_child(tiles)
 		tiles.setup.call_deferred()
 	Painter.make(self, _draw_ground, 1)
-	if haz_on:
+	if plan.hazards:
 		haz = Hazards.new()
 		haz.race = self
 		add_child(haz)
-	var outside: bool = trk.theme in ["garden", "map"]
-	var w := "none"
-	if Opt.on("weather"):   # indoors only the christmas table gets snow
-		if outside and randf() < 0.35: w = "rain" if randf() < 0.55 else "snow"
-		elif trk.theme == "christmas" and randf() < 0.5: w = "snow"
-	w = str(opts.get("weather", w))
-	if w != "none":
+	if plan.weather != "none":
 		sky = Weather.new()
 		sky.race = self
-		sky.kind = w
+		sky.kind = plan.weather
 		add_child(sky)
-	if Opt.on("visitors") and not solo:
+	if plan.visitors:
 		guests = Visitors.new()
 		guests.race = self
 		add_child(guests)
-	if Opt.on("bees") and not solo:
+	if plan.bees:
 		bees = Bees.new()
 		bees.race = self
 		add_child(bees)
@@ -137,28 +114,28 @@ func _ready() -> void:
 		c.feel()
 		c.z_index = 3
 		add_child(c)
-		var r := Racer.new(i, c)
+		var r := Racer.new(i, c, road)
 		r.popped.connect(func():
 			puff(c.position, 16, Color(0.7, 0.92, 1.0, 0.9), 260)
 			Sfx.play("pop", -2, 1.4))
 		racers.append(r)
+		drivers.append(Driver.new(r, road, gates, func(p, along): return presents.oil_ahead(p, along)))
 	Painter.make(self, _draw_fx, 7)
 	presents = _part(Presents)
 	places = _part(Places)
 	luck = _part(Luck)
-	night = trk.theme != "darkroom" and not Opt.on("light") and str(opts.get("night", 1 if Opt.on("night") and randf() < 0.25 else 0)) == "1"
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	Painter.make(hud, _draw_hud)
-	if night:
+	if plan.night:
 		var dark := Night.new()
 		dark.race = self
 		add_child(dark)
 	Sfx.play_music("race")
-	if solo:
+	if plan.solo:
 		trial = Trial.new()
 		trial.race = self
 		trial.keep = Opt.save or opts.has("saveghost")
@@ -167,26 +144,19 @@ func _ready() -> void:
 	_start_round(0)
 	cam.position = _cam_target()
 
-func dir_at(k: int) -> Vector2:
-	return (pts[posmod(k + 1, np)] - pts[posmod(k - 1, np)]).normalized()
-
-func straightness(k: int) -> float:
-	return minf(dir_at(k - 12).dot(dir_at(k)), dir_at(k).dot(dir_at(k + 14)))
-
-func level(i: int) -> int:
-	return 1 if Features.on_deck(trk, racers[i].prog) else 0
+## Length of the 3-2-1.
+func _count_len() -> float:
+	return 2.4 if round_no == 1 else 1.5
 
 func _start_ok(k: int) -> bool:
-	for j in trk.jumps:
-		if posmod(k + 14 - j.i, np) < 24 + int(j.after): return false
-	return trk.over.is_empty() or posmod(k + 24 - trk.over.mid, np) > 48
+	return not road.jump(k, 14, 10) and (trk.over.is_empty() or road.apart(k, trk.over.mid) > 24)
 
 func _start_round(from: int) -> void:
 	for a in addons: a.reset()
 	round_no += 1
 	start_i = from
 	for step in 60:   # don't start in the middle of a corner
-		if straightness(from + step) > 0.94 and _start_ok(from + step):
+		if road.straightness(from + step) > 0.94 and _start_ok(from + step):
 			start_i = from + step
 			break
 	var order := range(n)
@@ -194,8 +164,9 @@ func _start_round(from: int) -> void:
 	for slot in n:
 		var i: int = order[slot]
 		var k := start_i - 5 * (slot / 2) - 3
-		var d := dir_at(k)
-		racers[i].reset(k + np * 4, pts[posmod(k, np)] + d.orthogonal() * (48.0 if slot % 2 else -48.0), d.angle())
+		var d := road.dir(k)
+		racers[i].reset(k + road.np * 4, road.point(k) + d.orthogonal() * (48.0 if slot % 2 else -48.0), d.angle())
+		drivers[i].reset()
 	var lead := order.back() as int   # alone in front? Then this car wears the crown.
 	for i in n:
 		racers[i].car.crown = n > 1 and i == lead and racers[lead].score > racers[order[-2]].score
@@ -205,9 +176,8 @@ func _start_round(from: int) -> void:
 	presents.reset()
 	places.reset()
 	luck.reset()
-	jackpot = 2 if lucky and round_no > 1 and randf() < 0.35 else 1
-	rule = RULES.keys().pick_random() if Opt.on("crazy") and round_no > 1 and randf() < 0.34 else ""
-	rule = str(opts.get("rule", rule))   # tools/demo.gd
+	jackpot = plan.jackpot(round_no)
+	rule = plan.rule(round_no)
 	no_human_t = 0.0
 	state = "count"
 	st_t = 0.0
@@ -235,14 +205,14 @@ func _physics_process(dt: float) -> void:
 	puffs = puffs.filter(func(p): return p.t < p.life)
 	match state:
 		"count":
-			var left := ceili((2.4 if round_no == 1 else 1.5) - st_t)
+			var left := ceili(_count_len() - st_t)
 			if left != last_beep and left > 0:
 				last_beep = left
 				Sfx.play("beep")
 			if left <= 0:
 				state = "race"
 				st_t = 0.0
-				if trial: trial.go(start_i + np * 4)
+				if trial: trial.go(start_i + road.np * 4)
 				Sfx.play("go")
 		"race":
 			_race(dt)
@@ -257,11 +227,11 @@ func _physics_process(dt: float) -> void:
 			if st_t > 2.2:
 				_after_round()
 		"bonus":
-			if st_t > 1.2 + 1.7 * bonus.size(): finish(_final_order())
+			if st_t > 1.2 + 1.7 * bonus.size(): finish(_ranked())
 	_move_cam(real)
 
 func mates(a: int, b: int) -> bool:
-	return teams and Players.team(a) == Players.team(b)
+	return plan.teams and Players.team(a) == Players.team(b)
 
 func _team_score(k: int) -> int:
 	var s := 0
@@ -269,14 +239,14 @@ func _team_score(k: int) -> int:
 		if Players.team(i) == k: s += racers[i].score
 	return s
 
-## Best first. With teams both winners come before both losers.
+## Best first. In 2 v 2 both winners come before both losers.
 func _ranked() -> Array:
 	var order := range(n)
 	var side := [0, 0]
-	if teams: side = [_team_score(0), _team_score(1)]
+	if plan.teams: side = [_team_score(0), _team_score(1)]
 	var best := 0 if side[0] > side[1] or side[0] == side[1] and Players.team(last_winner % 4) == 0 else 1
 	order.sort_custom(func(a, b):
-		if teams and Players.team(a) != Players.team(b): return Players.team(a) == best
+		if plan.teams and Players.team(a) != Players.team(b): return Players.team(a) == best
 		return racers[a].score > racers[b].score if racers[a].score != racers[b].score else (a == last_winner if (a == last_winner) != (b == last_winner) else a < b))
 	return order
 
@@ -284,17 +254,14 @@ func _after_round() -> void:
 	var order := _ranked()
 	var top: int = racers[order[0]].score
 	var tied := n > 1 and racers[order[1]].score == top
-	if teams:
+	if plan.teams:
 		top = maxi(_team_score(0), _team_score(1))
 		tied = _team_score(0) == _team_score(1)
-	if (rounds > 0 and round_no >= rounds) or (rounds == 0 and top >= target and not tied) or round_no >= 25:
-		if lucky and rounds == 0 and n > 1: _bonus_stars()
+	if (plan.rounds > 0 and round_no >= plan.rounds) or (plan.rounds == 0 and top >= plan.target and not tied) or round_no >= 25:
+		if plan.luck and plan.rounds == 0 and n > 1: _bonus_stars()
 		else: finish(order)
 	else:
-		_start_round(posmod(racers[last_winner].prog, np))
-
-func _final_order() -> Array:
-	return _ranked()
+		_start_round(posmod(racers[last_winner].prog, road.np))
 
 ## Mario Party style: two surprise awards, worth 3 points each.
 func _bonus_stars() -> void:
@@ -322,9 +289,9 @@ func _draw_speed(ci: Node2D) -> void:
 		var s := f.orthogonal()
 		var z := c.scale.x
 		var ring := [0.0, Color.WHITE]
-		if me.star_t > 0.0: ring = [me.star_t / 4.0, Color.from_hsv(fmod(clock, 1.0), 0.6, 1.0)]
-		elif me.big_t > 0.0: ring = [me.big_t / 4.0, Color("2fd06a")]
-		elif me.zap_t > 0.0: ring = [me.zap_t / 2.2, Color("5aa0ff")]
+		if me.star_t > 0.0: ring = [me.star_t / Racer.STAR, Color.from_hsv(fmod(clock, 1.0), 0.6, 1.0)]
+		elif me.big_t > 0.0: ring = [me.big_t / Racer.GIANT, Color("2fd06a")]
+		elif me.zap_t > 0.0: ring = [me.zap_t / Racer.ZAP, Color("5aa0ff")]
 		elif c.boost_t > 0.0: ring = [c.boost_t / 1.2, Color("ffb01f")]
 		if ring[0] > 0.0:
 			ci.draw_arc(c.position, 42.0 * z, 0, TAU, 32, Color(0.08, 0.07, 0.12, 0.45), 8.0)
@@ -347,6 +314,12 @@ func _draw_speed(ci: Node2D) -> void:
 func alive() -> Array:
 	return range(n).filter(func(i): return racers[i].car.alive)
 
+## Those still in the round, the first one first.
+func in_order() -> Array:
+	var up := alive()
+	up.sort_custom(func(a, b): return racers[a].prog > racers[b].prog)
+	return up
+
 func leader() -> int:
 	var best := -1
 	for i in n:
@@ -364,7 +337,7 @@ func _cam_target() -> Vector2:
 		if racers[i].present():
 			sum += racers[i].car.position
 			cnt += 1
-	return racers[l].car.position.lerp(sum / cnt, 0.38) + dir_at(racers[l].prog + 14) * Vector2(270, 210)   # look into the next corner
+	return racers[l].car.position.lerp(sum / cnt, 0.38) + road.dir(racers[l].prog + 14) * Vector2(270, 210)   # look into the next corner
 
 func _move_cam(dt: float) -> void:
 	cam.position = cam.position.lerp(_cam_target(), 1.0 - exp(-4.5 * dt))
@@ -386,7 +359,7 @@ func view() -> Rect2:
 	return Rect2(cam.position - h, h * 2.0)
 
 func _race(dt: float) -> void:
-	if lucky:
+	if plan.luck:
 		luck.step(dt)
 		if st_t > LUCKY_CAP - 5.0 and int(st_t) != int(st_t - dt): Sfx.play("beep", -4)
 	var lead := leader()
@@ -395,8 +368,7 @@ func _race(dt: float) -> void:
 		var me := racers[i]
 		var c := me.car
 		if not c.alive: continue
-		me.back_t = maxf(0.0, me.back_t - dt)
-		me.big_t = maxf(0.0, me.big_t - dt)
+		me.tick(dt)
 		me.size = lerpf(me.size, (1.9 if me.big_t > 0.0 else 1.0) * {"giant": 1.6, "tiny": 0.75}.get(rule, 1.0), 1.0 - exp(-6.0 * dt))
 		if not me.glide.is_empty():
 			places.fly(i, dt)
@@ -410,7 +382,7 @@ func _race(dt: float) -> void:
 			c.scale = Vector2.ONE * me.size * clampf(me.fall_t / 0.7, 0.05, 1.0)
 			c.rotation += 9.0 * dt
 			if me.fall_t <= 0.0:
-				if view().grow(-60.0).has_point(pts[posmod(me.prog, np)]): _respawn(i)
+				if view().grow(-60.0).has_point(road.point(me.prog)): _respawn(i)
 				else: _rejoin(i)
 			continue
 		_drive_car(i, dt, lead_prog)
@@ -419,15 +391,14 @@ func _race(dt: float) -> void:
 	if Opt.on("engines"): _engines()
 	for a in n:
 		for b in range(a + 1, n):
-			if racers[a].in_play() and racers[b].in_play() and level(a) == level(b) and absf(racers[a].alt - racers[b].alt) < 30.0:
+			if racers[a].in_play() and racers[b].in_play() and racers[a].level() == racers[b].level() and absf(racers[a].alt - racers[b].alt) < 30.0:
 				var hit := Car.collide(racers[a].car, racers[b].car, 1.1, {"giant": 1.5, "tiny": 0.8}.get(rule, 1.0))
-				if (racers[a].big_t > 0.0) != (racers[b].big_t > 0.0) and racers[a].car.position.distance_to(racers[b].car.position) < 72.0:
-					var small := b if racers[a].big_t > 0.0 else a
-					if racers[small].hit(0.9):
-						racers[small].car.vel += (racers[small].car.position - racers[a + b - small].car.position).normalized() * 260.0
+				for q in ([[a, b], [b, a]] if not mates(a, b) else []):
+					var small := racers[q[0]]
+					var big := racers[q[1]]
+					if small.run_over_by(big, hit > 0.0):
+						small.car.vel += (small.car.position - big.car.position).normalized() * 260.0
 						Sfx.play("splat", -4, 0.8)
-				if hit > 0.0 and absf(racers[a].star_t) + absf(racers[b].star_t) > 0.0 and (racers[a].star_t > 0.0) != (racers[b].star_t > 0.0):
-					racers[b if racers[a].star_t > 0.0 else a].hit(0.9)
 				if hit > 90.0:
 					racers[a].stats.bumps += 1.0
 					racers[b].stats.bumps += 1.0
@@ -449,9 +420,9 @@ func _race(dt: float) -> void:
 		if alive().size() > 1: _left_behind(i)
 	var humans := range(n).filter(func(i): return not Players.is_bot(i))
 	if humans.size() > 0 and humans.all(func(i): return not racers[i].car.alive): no_human_t += dt
-	if st_t > (LUCKY_CAP if lucky else ROUND_CAP) or no_human_t > 1.8:   # time's up, or only bots left: decide it now
+	if st_t > (LUCKY_CAP if plan.luck else ROUND_CAP) or no_human_t > 1.8:   # time's up, or only bots left: decide it now
 		var rest := alive()
-		rest.sort_custom(func(a, b): return racers[a].prog < racers[b].prog if lucky or racers[a].hearts == racers[b].hearts else racers[a].hearts < racers[b].hearts)
+		rest.sort_custom(func(a, b): return racers[a].prog < racers[b].prog if plan.luck or racers[a].hearts == racers[b].hearts else racers[a].hearts < racers[b].hearts)
 		while rest.size() > 1: _eliminate(rest.pop_front())
 	if alive().size() <= 1: _end_round()
 
@@ -460,7 +431,7 @@ func _barriers(dt: float) -> void:
 	var l := leader()
 	for q in gates.size():
 		var g: Dictionary = gates[q]
-		var past := posmod(racers[l].prog - int(trk.cuts[q].i) + 45, np) if l >= 0 else 999
+		var past := posmod(racers[l].prog - int(trk.cuts[q].i) + 45, road.np) if l >= 0 else 999
 		var want := n > 1 and past < 50 and racers[l].on_cut != q
 		if want and not g.closing:
 			if view().has_point(g.p): Sfx.play("beep", -12, 0.8)
@@ -472,7 +443,7 @@ func _barriers(dt: float) -> void:
 		if g.shut < 0.75: continue
 		var s: Vector2 = (g.d as Vector2).orthogonal() * (Shortcuts.WIDE * 0.5 + 16.0)
 		for i in n:
-			if racers[i].present() and racers[i].alt <= 0.0 and racers[i].car.hit_static(g.p - s, g.p + s, 9.0) > 90.0:
+			if racers[i].grounded() and racers[i].car.hit_static(g.p - s, g.p + s, 9.0) > 90.0:
 				Sfx.play("bump", -5, 0.9)
 				puff(racers[i].car.position, 5, Color("fff4dc"), 120)
 
@@ -490,38 +461,30 @@ func _engines() -> void:
 func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	var me := racers[i]
 	var c := me.car
-	# Progress: nearest centreline sample close to where we were
-	var best := 0
-	var bd := INF
-	for o in range(-30, 41):
-		var d2 := c.position.distance_squared_to(pts[posmod(me.prog + o, np)])
-		if d2 < bd:
-			bd = d2
-			best = o
-	me.prog += best
-	var deck := Features.on_deck(trk, me.prog)
+	me.prog = road.nearest(c.position, me.prog, 30, 40)
+	var deck := road.deck(me.prog)
 	c.z_index = 6 if me.alt > 0.0 else (5 if deck else 3)
 	if me.alt > 0.0 or me.valt > 0.0:
 		_fly(i, dt)
 		return
-	var road_d := sqrt(bd)
-	var half := float(trk.width) * 0.5
+	var from_road := sqrt(c.position.distance_squared_to(road.point(me.prog)))
+	var road_d := from_road
+	var half := road.half
 	if road_d > half + 10.0:   # maybe on another piece of road
-		for k in range(0, np, 2):
-			road_d = minf(road_d, c.position.distance_to(pts[k]))
-	me.lost_t = me.lost_t + dt if sqrt(bd) > 520.0 else 0.0
+		road_d = minf(road_d, road.distance(c.position))
+	me.lost_t = me.lost_t + dt if from_road > 520.0 else 0.0
 	var sp := 1.0
 	var gr := 1.0
 	me.on_cut = -1
 	if road_d > half - 6.0:
 		for q in trk.cuts.size():
 			var cut: Dictionary = trk.cuts[q]
-			if posmod(me.prog - int(cut.i) + 12, np) > int(cut.n) + 24: continue
+			if posmod(me.prog - int(cut.i) + 12, road.np) > int(cut.n) + 24: continue
 			var w := Shortcuts.at(cut, c.position)
 			if w[1] > Shortcuts.WIDE * 0.5 + 6.0: continue
 			me.on_cut = q
 			# the trail has its own progress, from the road sample it leaves to the one it joins
-			var lap := me.prog - posmod(me.prog - int(cut.i) + 12, np) + 12
+			var lap := me.prog - posmod(me.prog - int(cut.i) + 12, road.np) + 12
 			me.prog = lap + int(float(w[0]) * int(cut.n))
 			me.lost_t = 0.0
 	if me.on_cut >= 0: pass   # as good as the road
@@ -540,8 +503,6 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 		"turbo": sp *= 1.25
 		"rockets":
 			if me.item == "" and fmod(st_t + i * 0.7, 3.2) < dt: me.item = "rocket"
-	me.star_t = maxf(0.0, me.star_t - dt)
-	me.zap_t = maxf(0.0, me.zap_t - dt)
 	var royal := Players.princess(i)
 	if royal:   # grass, puddles and ice are less trouble
 		sp = maxf(sp, 0.8)
@@ -555,35 +516,24 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	c.scale = Vector2.ONE * me.size
 	if me.big_t > 0.0: sp *= 1.08
 	if me.hook_t > 0.0:
-		var o := racers[me.hook_to].car
-		me.hook_t -= dt
-		if not racers[me.hook_to].present() or c.position.distance_to(o.position) < 75.0: me.hook_t = 0.0
+		var other := racers[me.hook_to]
+		var o := other.car
+		if not other.in_play() or c.position.distance_to(o.position) < 75.0: me.hook_t = 0.0
 		else:
 			sp *= 1.45
 			c.vel += (o.position - c.position).normalized() * 900.0 * dt
-			o.vel *= exp(-0.7 * dt)
+			if not other.untouchable(): o.vel *= exp(-0.7 * dt)
 	if me.charm:
 		sp *= 1.06
 		# the clover finds a present every few seconds
-		if lucky and me.item == "" and int(st_t / 6.0) != int((st_t - dt) / 6.0): presents.give(i)
+		if plan.luck and me.item == "" and int(st_t / 6.0) != int((st_t - dt) / 6.0): presents.give(i)
 	# Quiet rubber band: the further behind, the faster (max +12 %)
 	# In proportion to the gap, and so slowly that nobody feels a push.
-	var help := clampf((lead_prog - me.prog - 4) / 55.0, 0.0, 1.0) * ((0.32 if me.charm else 0.22) if lucky else 0.12)
+	var help := clampf((lead_prog - me.prog - 4) / 55.0, 0.0, 1.0) * ((0.32 if me.charm else 0.22) if plan.luck else 0.12)
 	me.band = move_toward(me.band, help, (0.07 if help > me.band else 0.12) * dt)
 	sp *= 1.0 + me.band
-	var inp: Dictionary
-	if Players.is_bot(i):
-		inp = _bot(i, dt)
-		var clumsy: float = Players.roster[i].get("clumsy", 0.0)   # only used by tools/demo.gd to imitate a beginner
-		if clumsy > 0.0:
-			inp.turn = clampf(inp.turn + clumsy * (sin(clock * 2.3 + i) + 0.7 * sin(clock * 5.1)), -1.0, 1.0)
-			if fmod(clock + i, 4.0) < clumsy: inp.throttle = 0.0
-			if me.charm: _assist(i, inp)
-		sp *= me.bot_skill
-	else:
-		inp = Players.drive_input(i, c.heading)
-		if me.charm: _assist(i, inp)
-	me.honk_t = maxf(0.0, me.honk_t - dt)
+	var inp := drivers[i].input(dt, clock)
+	sp *= drivers[i].pace()
 	if inp.item and me.item == "" and me.honk_t <= 0.0 and Opt.on("horn"):
 		me.honk_t = 0.5
 		Sfx.play("horn", -9, 1.25 / sqrt(c.mass))
@@ -592,8 +542,8 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 	c.drive(dt, inp.turn, inp.throttle, sp, gr)
 	if _jumps(i, before): return
 	if deck:   # railings
-		var nn := dir_at(me.prog).orthogonal()
-		var lat := (c.position - pts[posmod(me.prog, np)]).dot(nn)
+		var nn := road.across(me.prog)
+		var lat := road.side(c.position, me.prog)
 		var lim := half - 20.0
 		if absf(lat) > lim:
 			c.position -= nn * (lat - signf(lat) * lim)
@@ -630,7 +580,7 @@ func _drive_car(i: int, dt: float, lead_prog: int) -> void:
 			c.position = q
 			c.vel -= nn * minf(0.0, c.vel.dot(nn))
 	if not (trk.table as Rect2).has_point(c.position):
-		me.fall_t = 0.7
+		me.fall()
 		Sfx.play("pop", -6, 0.7)
 		return
 	me.stuck_t = me.stuck_t + dt if c.vel.length() < 45.0 and inp.throttle > 0.3 and c.spin_t <= 0.0 else 0.0
@@ -682,10 +632,8 @@ func _on_plank(j: Dictionary, x: float, y: float) -> bool:
 
 func _into_hole(i: int, j: Dictionary) -> void:
 	var me := racers[i]
-	me.fall_t = 0.7
-	me.stats.falls += 1.0
-	me.land()
-	me.prog = me.prog + posmod(j.i + int(j.after) - me.prog, np)   # come back on the far side
+	me.fall()
+	me.prog = me.prog + posmod(j.i + int(j.after) - me.prog, road.np)   # come back on the far side
 	Sfx.play("pop", -6, 0.7)
 
 func _fly(i: int, dt: float) -> void:
@@ -738,9 +686,9 @@ func _rejoin(i: int) -> void:
 		for j in n:
 			if j != i and racers[j].present(): k = mini(k, racers[j].prog)
 		k -= 6
-		if not view().grow(-130.0).has_point(pts[posmod(k, np)]): k = racers[lead].prog - 7
+		if not view().grow(-130.0).has_point(road.point(k)): k = racers[lead].prog - 7
 		if me.charm: k = maxi(k, racers[lead].prog - 5)      # close behind the leader
-		elif lucky: k = maxi(k, racers[lead].prog - 14)
+		elif plan.luck: k = maxi(k, racers[lead].prog - 14)
 		me.prog = k
 	me.away = false
 	_respawn(i)
@@ -749,90 +697,15 @@ func _rejoin(i: int) -> void:
 	me.back_t = 1.8
 	Sfx.play("go", -10, 1.3)
 
-## Lucky Charm: the player drives. The car only helps near the edge of the road and in front of a ruler.
-func _assist(i: int, inp: Dictionary) -> void:
-	var me := racers[i]
-	if inp.throttle <= 0.0 or me.on_cut >= 0: return
-	var c := me.car
-	var k := me.prog + 6 + int(c.vel.length() / 85.0)
-	var lane := _lane(i, k, INF)
-	var goal := pts[posmod(k, np)] - dir_at(k).orthogonal() * (0.0 if is_inf(lane) else lane)
-	var help := Players.point_at(goal - c.position, c.heading)
-	var off := absf((c.position - pts[posmod(me.prog, np)]).dot(dir_at(me.prog).orthogonal())) / (float(trk.width) * 0.5)
-	inp.turn = lerpf(inp.turn, help.turn, clampf(0.05 + off * 0.42, 0.05 if is_inf(lane) else 0.4, 0.5) if Players.princess(i) else clampf((off - 0.4) * 0.8, 0.0 if is_inf(lane) else 0.3, 0.45))
-
-## Where across the road the next ruler is (0 = no ruler near).
-func _lane(i: int, k: int, fallback: float) -> float:
-	var me := racers[i]
-	for j in trk.jumps:
-		if j.kind == "plank" and posmod(k + 3 - j.i, np) < int(j.after) + 6:
-			var x: float = clampf((me.car.position - j.pos).dot(j.dir) + 95.0, 0.0, j.gap)
-			var here: float = (me.car.position - pts[posmod(me.prog, np)]).dot(dir_at(me.prog).orthogonal()) * -1.0
-			var lanes := Features.plank_lanes(j, x, clock + 0.12)
-			lanes.sort_custom(func(p, q): return absf(p - here) < absf(q - here))
-			return lanes[0]
-	return fallback
-
 func _respawn(i: int) -> void:
 	var me := racers[i]
-	var k := me.prog
-	var d := dir_at(k)
-	for j in trk.jumps:   # never drop someone onto a ramp or into a hole
-		var past := posmod(k + 7 - j.i, np)
-		if past < 7 + int(j.after):
-			k += int(j.after) - (past - 7)
-			me.prog = k
-			d = dir_at(k)
+	me.prog = road.past_jumps(me.prog)
 	me.car.scale = Vector2.ONE * me.size
 	me.land()
-	me.car.setup(i, pts[posmod(k, np)], d.angle())
+	me.car.setup(i, road.point(me.prog), road.dir(me.prog).angle())
 	me.car.immune_t = 1.5
 	me.fall_t = 0.0; me.stuck_t = 0.0; me.lost_t = 0.0
 	puff(me.car.position, 6, Color(1, 1, 1, 0.8), 100)
-
-func _bot(i: int, dt: float) -> Dictionary:
-	var me := racers[i]
-	var c := me.car
-	if randf() < dt * 0.6: me.bot_off = randf_range(-60, 60)
-	var ahead := 7 + int(c.vel.length() / 75.0)
-	var k := me.prog + ahead
-	var off := me.bot_off
-	var fwd := Vector2.from_angle(c.heading)
-	for o in trk.obstacles:   # steer around things lying on the road
-		var m: Vector2 = o.a
-		var to := m - c.position
-		if to.length() < 260.0 and to.dot(fwd) > 0.0:
-			var lat := (m - pts[posmod(k, np)]).dot(dir_at(k).orthogonal())
-			if absf(lat) < float(trk.width) * 0.5 + float(o.r): off = -signf(lat) * 45.0
-	var oil := presents.oil_ahead(c.position, fwd) if i % 2 == 0 else Vector2.INF
-	if oil != Vector2.INF: off = -signf((oil - pts[posmod(k, np)]).dot(dir_at(k).orthogonal())) * 60.0
-	for j in trk.jumps:   # line up for the ruler
-		if j.kind == "plank" and posmod(k + 3 - j.i, np) < int(j.after) + 6:
-			var x: float = clampf((c.position - j.pos).dot(j.dir) + 95.0, 0.0, j.gap)
-			var here: float = (c.position - pts[posmod(me.prog, np)]).dot(dir_at(me.prog).orthogonal()) * -1.0
-			var lanes := Features.plank_lanes(j, x, clock + 0.12)
-			lanes.sort_custom(func(p, q): return absf(p - here) < absf(q - here))
-			off = -float(lanes[0]) + me.bot_off * 0.22
-	var goal := pts[posmod(k, np)] + dir_at(k).orthogonal() * off
-	for q in trk.cuts.size():
-		var cut: Dictionary = trk.cuts[q]
-		var to := posmod(int(cut.i) - me.prog, np)
-		if to == 8 and not gates[q].closing and randf() < 0.25: me.bot_cut = q
-		if me.bot_cut == q and gates[q].closing and me.on_cut < 0: me.bot_cut = -1
-		if me.bot_cut == q:
-			var past := posmod(me.prog - int(cut.i) + 10, np)
-			if past > int(cut.n) + 6: me.bot_cut = -1
-			elif to <= 3 or past >= 10: goal = Shortcuts.point(cut, float(Shortcuts.at(cut, c.position)[0]) + 130.0 / float(cut.len))
-	var use := false
-	if me.item != "":
-		me.bot_item_t -= dt
-		if me.bot_item_t <= 0.0 and (me.item != "boost" or straightness(me.prog + 10) > 0.9):
-			use = true
-			me.bot_item_t = randf_range(0.6, 3.0)
-	var r := Players.point_at(goal - c.position, c.heading, use)
-	var bend := dir_at(me.prog).dot(dir_at(me.prog + 16))
-	if bend < 0.55 and c.vel.length() > 470.0: r.throttle = 0.35
-	return r
 
 func _eliminate(i: int) -> void:
 	var me := racers[i]
@@ -910,7 +783,7 @@ func _clover(ci: CanvasItem, p: Vector2, s: float) -> void:
 
 func _draw_fx(ci: Node2D) -> void:
 	for i in n:   # driving under the bridge: show who is where
-		if racers[i].car.alive and not trk.over.is_empty() and level(i) == 0 and absi(posmod(racers[i].prog - trk.over.under + 6, np)) < 13:
+		if racers[i].car.alive and not trk.over.is_empty() and racers[i].level() == 0 and road.apart(racers[i].prog, trk.over.under) <= 6:
 			ci.draw_arc(racers[i].car.position, 26.0, 0, TAU, 24, Players.COLORS[i], 6.0)
 	presents.draw_over(ci)
 	for p in puffs:
@@ -923,7 +796,7 @@ func _draw_fx(ci: Node2D) -> void:
 	if Opt.on("speed"): _draw_speed(ci)
 	luck.draw_cat(ci)
 	var v := view()
-	if teams: Players.team_marks(ci, range(n).map(func(i): return racers[i].car.position if racers[i].present() else null), 1.0, state == "count" or state == "race" and st_t < 1.0)
+	if plan.teams: Players.team_marks(ci, range(n).map(func(i): return racers[i].car.position if racers[i].present() else null), 1.0, state == "count" or state == "race" and st_t < 1.0)
 	for i in n:
 		var me := racers[i]
 		var c := me.car
@@ -938,7 +811,7 @@ func _draw_fx(ci: Node2D) -> void:
 		if me.back_t > 0.0:
 			ci.draw_arc(c.position, 40.0 + 8.0 * sin(st_t * 16.0), 0, TAU, 32, Players.COLORS[i], 6.0)
 		if state == "count" or me.back_t > 0.0:
-			text(ci, c.position + Vector2(0, 72 if teams else 44), Players.NAMES[i], 26, Players.COLORS[i])
+			text(ci, c.position + Vector2(0, 72 if plan.teams else 44), Players.NAMES[i], 26, Players.COLORS[i])
 		elif state == "race" and not v.grow(-120.0).has_point(c.position) and int(st_t * 8.0) % 2 == 0:
 			text(ci, (c.position + Vector2(0, -60)).clamp(v.position + Vector2(40, 130), v.end - Vector2(40, 40)), "!", 64, Color("ff3b3b"), Color.WHITE)
 
@@ -961,14 +834,14 @@ func _draw_hud(ci: Node2D) -> void:
 		sb.set_border_width_all(5)
 		ci.draw_style_box(sb, r)
 		text(ci, r.position + Vector2(82, 26), Players.NAMES[i], 28, Players.COLORS[i])
-		if teams: Players.team_sign(ci, r.position + Vector2(w - 24, 56), Players.team(i), 13.0)
-		var goal := target if rounds == 0 else rounds * 3
+		if plan.teams: Players.team_sign(ci, r.position + Vector2(w - 24, 56), Players.team(i), 13.0)
+		var goal := plan.target if plan.rounds == 0 else plan.rounds * 3
 		if racers[i].car.alive:
 			for h in Racer.HEARTS + int(racers[i].charm):
 				_heart(ci, r.position + Vector2(52 + h * 30, 57), Color("ff5a6e") if h < racers[i].hearts else Color(1, 1, 1, 0.18))
 		else:
 			text(ci, r.position + Vector2(82, 57), "OUT", 22, Color("ff8a8a"))
-		text(ci, r.position + Vector2(w - 90, 33), "%d/%d" % [racers[i].score, goal] if rounds == 0 else str(racers[i].score), 38)
+		text(ci, r.position + Vector2(w - 90, 33), "%d/%d" % [racers[i].score, goal] if plan.rounds == 0 else str(racers[i].score), 38)
 		if state == "over" and racers[i].gained > 0:
 			text(ci, r.position + Vector2(w - 34, 33), "+%d" % racers[i].gained, 32, Color("7dffa0"))
 	luck.overlay(ci)
@@ -989,25 +862,25 @@ func _draw_hud(ci: Node2D) -> void:
 		var half := ThemeDB.fallback_font.get_string_size(p.s, HORIZONTAL_ALIGNMENT_LEFT, -1, 50).x * 0.5 + 24.0
 		text(ci, Vector2(clampf(p.pos.x, half, 1920.0 - half), y), p.s, 50, p.col)
 	if state == "count":
-		var left := ceili((2.4 if round_no == 1 else 1.5) - st_t)
+		var left := ceili(_count_len() - st_t)
 		text(ci, Vector2(960, 420), str(maxi(left, 1)), 220, Color("ffe66b"))
 		if round_no == 1:
-			text(ci, Vector2(960, 200), trk.name + (" REVERSED" if backwards else "") + (" BY NIGHT" if night else "") + ("" if not sky else (" IN THE RAIN" if sky.kind == "rain" else " IN THE SNOW")), 80)
+			text(ci, Vector2(960, 200), plan.title(), 80)
 			if not trial: text(ci, Vector2(960, 940), "Keep up! Falling off the screen costs a heart.", 48)
 		else:
-			if rule != "": text(ci, Vector2(960, 640), RULES[rule], 100, Color("ff9ad8"))
+			if rule != "": text(ci, Vector2(960, 640), RacePlan.RULES[rule], 100, Color("ff9ad8"))
 			text(ci, Vector2(960, 200), "ROUND %d" % round_no if jackpot == 1 else "JACKPOT ROUND: DOUBLE POINTS!", 64 if jackpot == 1 else 84, Color.WHITE if jackpot == 1 else Color("ffe66b"))
 	elif state == "race" and st_t < 0.7:
 		text(ci, Vector2(960, 420), "GO!", 240, Color("7dffa0"))
 	elif state == "race" and luck.event == "" and st_t > SUDDEN and st_t < SUDDEN + 2.5:
 		text(ci, Vector2(960, 200), "NO MORE RESPAWNS!", 64, Color("ff6b6b"))
-	if teams:
+	if plan.teams:
 		for k in 2:
 			var tx := 165 if k == 0 else 1755
 			Players.team_sign(ci, Vector2(30 if k == 0 else 1890, 122), k, 20.0)
 			text(ci, Vector2(tx, 34), Players.TEAM_NAME[k], 34, Players.TEAM_COL[k])
-			text(ci, Vector2(tx, 76), "%d%s" % [_team_score(k), " / %d" % target if rounds == 0 else ""], 40, Players.TEAM_COL[k])
-	if lucky and state == "race" and st_t > LUCKY_CAP - 5.0:
+			text(ci, Vector2(tx, 76), "%d%s" % [_team_score(k), " / %d" % plan.target if plan.rounds == 0 else ""], 40, Players.TEAM_COL[k])
+	if plan.luck and state == "race" and st_t > LUCKY_CAP - 5.0:
 		text(ci, Vector2(960, 330), str(ceili(LUCKY_CAP - st_t)), 170, Color("ffe66b"))
 	if state == "over": _draw_photo(ci)
 	if state == "over" and slow_t <= 0.0:

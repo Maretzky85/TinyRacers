@@ -10,10 +10,10 @@ var oils: Array = []            # {pos, owner, t, lvl}
 var rockets: Array = []         # {pos, dir, k, owner, target, t}
 
 func _ready() -> void:
-	if race.opts.has("trial"): return
+	if race.plan.solo: return
 	for k in race.trk.items:
-		var side := race.dir_at(k).orthogonal()
-		for o in [-0.27, 0.0, 0.27]: drop(race.pts[k] + side * o * float(race.trk.width))
+		var side := race.road.across(k)
+		for o in [-0.27, 0.0, 0.27]: drop(race.road.point(k) + side * o * float(race.trk.width))
 
 func reset() -> void:
 	boxes = boxes.filter(func(b): return b.life == INF)
@@ -35,18 +35,17 @@ func oil_ahead(p: Vector2, fwd: Vector2) -> Vector2:
 ## Player i gets a surprise: the further behind, the better.
 func give(i: int) -> void:
 	var me := race.racers[i]
-	var ord := race.alive()
-	ord.sort_custom(func(a, b): return race.racers[a].prog > race.racers[b].prog)
+	var ord := race.in_order()
 	var pos := ord.find(i)
 	me.stats.gifts += 1.0
 	var behind := float(pos) / maxf(1.0, ord.size() - 1.0)
 	if me.charm: behind = minf(1.0, behind + 0.35)
 	var bag: Dictionary
-	if not race.lucky: bag = {"oil": 1.0, "boost": 1.0, "rocket": behind}
+	if not race.plan.luck: bag = {"oil": 1.0, "boost": 1.0, "rocket": behind}
 	elif behind <= 0.0: bag = {"oil": 5.0, "boost": 2.0, "dud": 2.0}
 	elif behind < 0.6: bag = {"boost": 3.0, "rocket": 3.0, "oil": 1.5, "zap": 1.5, "dud": 0.5}
 	else: bag = {"boost": 2.0, "rocket": 2.5, "star": 2.5, "swap": 2.0, "zap": 2.0}
-	if race.lucky and Opt.on("presents"):
+	if race.plan.luck and Opt.on("presents"):
 		if behind <= 0.0: bag["bubble"] = 3.0
 		else: bag.merge({"bubble": 1.0, "giant": 2.0, "hook": 2.0})
 	var sum := 0.0
@@ -78,10 +77,10 @@ func effect(i: int, kind: String) -> void:
 			c.boost_t = 0.8
 			Sfx.play("boost", -3)
 		"star":
-			me.star_t = 4.0
+			me.star_t = Racer.STAR
 			Sfx.play("win", -6, 1.5)
 		"giant":
-			me.big_t = 4.0
+			me.big_t = Racer.GIANT
 			Sfx.play("boost", -2, 0.5)
 		"bubble":
 			me.bubble = true
@@ -92,14 +91,12 @@ func effect(i: int, kind: String) -> void:
 				if j != i and race.racers[j].present() and race.racers[j].prog > me.prog and (to < 0 or race.racers[j].prog < race.racers[to].prog): to = j
 			if to >= 0:
 				me.hook_to = to
-				me.hook_t = 1.6
+				me.hook_t = Racer.HOOK
 				Sfx.play("rocket", -6, 1.6)
 			else: c.boost_t = 0.8
 		"zap":
 			for j in race.n:
-				if j != i and not race.mates(i, j) and race.racers[j].car.alive and race.racers[j].prog > me.prog and race.racers[j].star_t <= 0.0:
-					race.racers[j].zap_t = 2.2
-					race.racers[j].stats.hits += 1.0
+				if j != i and not race.mates(i, j) and race.racers[j].car.alive and race.racers[j].prog > me.prog and race.racers[j].zap():
 					race.puff(race.racers[j].car.position, 10, Color("fff27a"), 220)
 			Sfx.play("boom", -8, 1.6)
 		"swap":
@@ -109,7 +106,7 @@ func effect(i: int, kind: String) -> void:
 				Sfx.play("beep", -4, 1.7)
 			else: c.boost_t = 0.8
 		"oil":
-			oils.append({"pos": c.position - f * 60.0, "owner": i, "t": 0.0, "lvl": race.level(i)})
+			oils.append({"pos": c.position - f * 60.0, "owner": i, "t": 0.0, "lvl": me.level()})
 			Sfx.play("splat", -3)
 		"rocket":
 			var tgt := -1
@@ -124,7 +121,7 @@ func step(dt: float) -> void:
 		b.t = maxf(0.0, b.t - dt)
 		if b.t > 0.0: continue
 		for i in race.n:
-			if race.racers[i].present() and race.racers[i].item == "" and race.racers[i].car.position.distance_to(b.pos) < 46.0:
+			if race.racers[i].in_play() and race.racers[i].item == "" and race.racers[i].car.position.distance_to(b.pos) < 46.0:
 				give(i)
 				b.t = 4.0
 				race.puff(b.pos, 6, Color("ffe07a"), 130)
@@ -133,29 +130,22 @@ func step(dt: float) -> void:
 	for o in oils:
 		o.t += dt
 		for i in race.n:
-			if race.racers[i].alt <= 0.0 and race.level(i) == o.lvl and race.racers[i].present() and not (i == o.owner and o.t < 0.8) and not (i != o.owner and race.mates(i, o.owner)) and race.racers[i].car.position.distance_to(o.pos) < 46.0 and race.racers[i].hit(0.8):
+			if race.racers[i].reached(o.pos, 46.0, o.lvl) and (o.t >= 0.8 if i == o.owner else not race.mates(i, o.owner)) and race.racers[i].hit(0.8):
 				o.t = 99.0
 	oils = oils.filter(func(o): return o.t < 20.0)
 	for r in rockets:
 		r.t += dt
 		var want: Vector2 = r.dir
-		if r.target >= 0 and race.racers[r.target].car.alive and r.pos.distance_to(race.racers[r.target].car.position) < 380.0:
+		if r.target >= 0 and race.racers[r.target].in_play() and r.pos.distance_to(race.racers[r.target].car.position) < 380.0:
 			want = (race.racers[r.target].car.position - r.pos).normalized()
 		else:
-			var bd := INF
-			var bk: int = r.k
-			for o in range(0, 14):
-				var d: float = r.pos.distance_to(race.pts[posmod(r.k + o, race.np)])
-				if d < bd:
-					bd = d
-					bk = r.k + o
-			r.k = bk
-			want = (race.pts[posmod(bk + 7, race.np)] - r.pos).normalized()
+			r.k = race.road.nearest(r.pos, r.k, 0, 13)
+			want = (race.road.point(r.k + 7) - r.pos).normalized()
 		r.dir = (r.dir as Vector2).lerp(want, 1.0 - exp(-14.0 * dt)).normalized()
 		r.pos += r.dir * 1050.0 * dt
 		race.puff(r.pos - r.dir * 20.0, 1, Color(0.8, 0.8, 0.8, 0.7), 25)
 		for i in race.n:
-			if i != r.owner and race.racers[i].alt < 40.0 and race.level(i) == int(race.Features.on_deck(race.trk, r.k)) and race.racers[i].present() and race.racers[i].car.position.distance_to(r.pos) < 42.0:
+			if i != r.owner and race.racers[i].reached(r.pos, 42.0, int(race.road.deck(r.k)), 40.0):
 				if race.racers[i].hit(1.0): race.racers[i].car.vel += r.dir * 160.0
 				race.puff(r.pos, 14, Color("ff9a3c"), 260)
 				Sfx.play("boom", -3)
@@ -236,8 +226,7 @@ func draw_held(ci: Node2D, me: Racer) -> void:
 	if me.item != "":
 		ci.draw_circle(c.position + Vector2(0, -52), 21, Color(1, 1, 1, 0.92))
 		icon(ci, me.item, c.position + Vector2(0, -52), 1.0)
-		me.name_t -= get_process_delta_time()
-		if me.name_t > 0.0 and Opt.on("names"): Minigame.text(ci, c.position + Vector2(0, -92), ITEMS[me.item][0], 28, Color("ffe66b"))
+		if me.name_t > 0.0 and race.state == "race" and Opt.on("names"): Minigame.text(ci, c.position + Vector2(0, -92), ITEMS[me.item][0], 28, Color("ffe66b"))
 
 ## What a present is doing to a car right now.
 func draw_effects(ci: Node2D, me: Racer) -> void:

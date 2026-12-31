@@ -40,7 +40,7 @@ func step(dt: float) -> void:
 	var c: Car = race.racers[0].car
 	if tick % EVERY == 0: rec.append_array([snappedf(c.position.x, 0.1), snappedf(c.position.y, 0.1), snappedf(c.heading, 0.01)])
 	tick += 1
-	if race.racers[0].prog < base + lap * race.np: return
+	if race.racers[0].prog < base + lap * race.road.np: return
 	last = t
 	lap += 1
 	note_t = 0.0

@@ -17,19 +17,31 @@ const BALLS = {"foot": [46.0, 1.0, 0.55, ""], "beach": [72.0, 1.15, 0.8, "BEACH 
 ## Presents lie on the pitch and work at once when you drive over them. id: name, seconds, colour
 const GIFTS = {"magnet": ["MAGNET!", 5.0, "ff5a5a"], "boot": ["BIG BOOT!", 7.0, "ffb03a"], "giant": ["GIANT!", 7.0, "8be05a"],
 	"wall": ["GOAL CLOSED!", 7.0, "7fd6ff"], "freeze": ["BALL FROZEN!", 2.0, "c9f1ff"], "tornado": ["TORNADO!", 5.5, "c7c9d6"]}
+const CAR = {"max_speed": 470.0, "accel": 1000.0, "grip": 5.0, "turn_rate": 4.8, "dash_every": 1.6, "dash_time": 0.4, "dash_push": 0.28, "dash_from": 420.0}
+
+class Player extends ArenaCar:
+	var size := 1.0           # eased
+	var power := {}           # kind of present: seconds left
+	var goals := 0
+	var off := Vector2.ZERO   # bots: how far they aim beside it
+	var think := 0.0
+
+	func setup(i: int, pos: Vector2, h: float) -> void:
+		super(i, pos, h)
+		power = {}
+		size = 1.0
+
+	## A dash takes the whole speed along, whichever way the car slides.
+	func leap() -> float:
+		return vel.length()
+
 var gifts := true
 var boxes: Array = []         # {pos, kind, t}
 var box_t := 4.0
-var power: Array = []         # per car: {kind: seconds left}
-var size: Array[float] = []   # per car, eased
 var wall: Array[float] = []   # per side: seconds the goal stays closed
 var ice := 0.0                # ball stands still
 var storm := {}               # {pos, t, by}
-var cars: Array[Car] = []
-var cd: Array[float] = []
-var dash: Array[float] = []
-var goals_by: Array[int] = []
-var think: Array = []         # bots: wobble
+var cars: Array[Player] = []
 var goals: Array = [0, 0]     # per side: a team, or one player when it is all for all
 var pitch := WIDE
 var ball := MID
@@ -55,18 +67,7 @@ func _ready() -> void:
 	Painter.make(world, _draw_under, 0)
 	Painter.make(world, _draw_over, 6)
 	Painter.make(self, _draw_hud, 20)
-	for i in n:
-		var c := Car.new()
-		c.max_speed = 470.0
-		c.accel = 1000.0
-		c.grip = 5.0
-		c.turn_rate = 4.8
-		world.add_child(c)
-		cars.append(c)
-		power.append({})
-		size.append(1.0)
-		cd.append(0.0); dash.append(0.0); goals_by.append(0)
-		think.append({"off": Vector2.ZERO, "t": 0.0})
+	for i in n: cars.append(add_car(CAR, Player.new()))
 	left = float(opts.get("time", TIME))
 	if opts.has("rounds"): left = 60.0   # shorter as part of a mix
 	Sfx.play_music("race")
@@ -118,12 +119,7 @@ func _kickoff(k: String) -> void:
 		if teams: cars[i].setup(i, MID + Vector2(side * (330 + 170 * row[q]), (-120 if row[q] == 0 else 120) * side), 0.0 if q == 0 else PI)
 		else: cars[i].setup(i, MID + _out(i) * 300.0, (-_out(i)).angle())
 		cars[i].scale = Vector2.ONE * 1.25
-		cars[i].z_index = 3
 		if teams: row[q] += 1
-		cd[i] = 0.0
-		dash[i] = 0.0
-		power[i] = {}
-		size[i] = 1.0
 	if BALLS[k][3] != "": announce(Vector2(960, 330), BALLS[k][3], Color("ffe66b"), 90, 1.6)
 
 func step(dt: float) -> void:
@@ -171,16 +167,16 @@ func _end() -> void:
 	order.sort_custom(func(a, b):
 		if teams and _team(a) != _team(b): return _team(a) == best
 		if not teams and goals[a] != goals[b]: return goals[a] > goals[b]
-		return goals_by[a] > goals_by[b] if goals_by[a] != goals_by[b] else a < b)
+		return cars[a].goals > cars[b].goals if cars[a].goals != cars[b].goals else a < b)
 	finish(order)
 
 # ---------------------------------------------------------------- presents
 func _has(i: int, what: String) -> bool:
-	return power[i].get(what, 0.0) > 0.0
+	return cars[i].power.get(what, 0.0) > 0.0
 
 func _gifts(dt: float) -> void:
 	for i in n:
-		for k in power[i]: power[i][k] = maxf(0.0, power[i][k] - dt)
+		for k in cars[i].power: cars[i].power[k] = maxf(0.0, cars[i].power[k] - dt)
 	for q in wall.size(): wall[q] = maxf(0.0, wall[q] - dt)
 	ice = maxf(0.0, ice - dt)
 	box_t -= dt
@@ -191,7 +187,7 @@ func _gifts(dt: float) -> void:
 		b.t += dt
 		if b.t < 0.4: continue
 		for i in n:
-			if cars[i].position.distance_to(b.pos) < CAR_R * size[i] + 34.0:
+			if cars[i].position.distance_to(b.pos) < CAR_R * cars[i].size + 34.0:
 				_take(i, b.kind)
 				b.t = 99.0
 				break
@@ -244,7 +240,7 @@ func _take(i: int, what: String) -> void:
 			ice = g[1]
 			bv = Vector2.ZERO
 		"tornado": storm = {"pos": cars[i].position, "t": 0.0, "by": i}
-		_: power[i][what] = g[1]
+		_: cars[i].power[what] = g[1]
 	Sfx.play("pick")
 	burst(cars[i].position, 14, Color(g[2]), 260)
 	announce(cars[i].position + Vector2(0, -60), g[0], Color(g[2]).lightened(0.2), 48, 1.6)
@@ -288,10 +284,10 @@ func _draw_gifts(ci: Node2D) -> void:
 		_icon(ci, b.kind, b.pos, 1.15 * s)
 	for i in n:
 		var k := 0
-		for what in power[i]:
-			var left_: float = power[i][what]
+		for what in cars[i].power:
+			var left_: float = cars[i].power[what]
 			if left_ <= 0.0: continue
-			var p := cars[i].position + Vector2(-46 + k * 46, -62.0 * size[i])
+			var p := cars[i].position + Vector2(-46 + k * 46, -62.0 * cars[i].size)
 			ci.draw_circle(p, 20.0, Color("fffaf0"))
 			_icon(ci, what, p, 0.7)
 			ci.draw_arc(p, 21.0, -PI * 0.5, -PI * 0.5 + TAU * left_ / float(GIFTS[what][1]), 28, Color(GIFTS[what][2]).darkened(0.1), 5.0)
@@ -313,24 +309,15 @@ func _draw_gifts(ci: Node2D) -> void:
 func _cars(dt: float) -> void:
 	for i in n:
 		var c := cars[i]
-		var inp := {"turn": 0.0, "throttle": 0.0, "item": false}
-		if state == "play" or _team(i) == last_team:   # the scorers may celebrate
-			inp = _bot(i, dt) if Players.is_bot(i) else Players.drive_input(i, c.heading)
-		cd[i] = maxf(0.0, cd[i] - dt)
-		dash[i] = maxf(0.0, dash[i] - dt)
-		if inp.item and cd[i] <= 0.0:
-			cd[i] = 1.6
-			dash[i] = 0.4
-			c.boost_t = 0.28
-			c.vel = Vector2.from_angle(c.heading) * maxf(c.vel.length(), 420.0)
-			Sfx.play("boost", -6, randf_range(0.95, 1.1))
-		if dash[i] > 0.0 and randf() < 0.6: burst(c.position, 1, Players.COLORS[i].lightened(0.5), 40)
-		size[i] = move_toward(size[i], 1.8 if _has(i, "giant") else 1.0, 1.6 * dt)
-		c.scale = Vector2.ONE * 1.25 * size[i]
-		c.mass = size[i] * size[i]
+		var inp := controls(i, c, dt, _team(i) == last_team)   # the scorers may celebrate
+		c.button(dt, inp.item)
+		if c.dashing() and randf() < 0.6: burst(c.position, 1, Players.COLORS[i].lightened(0.5), 40)
+		c.size = move_toward(c.size, 1.8 if _has(i, "giant") else 1.0, 1.6 * dt)
+		c.scale = Vector2.ONE * 1.25 * c.size
+		c.mass = c.size * c.size
 		c.drive(dt, inp.turn, inp.throttle)
 		var p := c.position
-		c.position = _inside(p, CAR_R * size[i])
+		c.position = _inside(p, CAR_R * c.size)
 		var nn := c.position - p
 		if nn.length() > 0.01:
 			nn = nn.normalized()
@@ -338,12 +325,12 @@ func _cars(dt: float) -> void:
 			if into < 0.0: c.vel -= nn * into * 1.3
 	for a in n:
 		for b in range(a + 1, n):
-			var hard := Car.collide(cars[a], cars[b], 1.0, (size[a] + size[b]) * 0.5)
+			var hard := Car.collide(cars[a], cars[b], 1.0, (cars[a].size + cars[b].size) * 0.5)
 			if hard > 140.0:
 				Sfx.play("bump", clampf(hard / 120.0 - 10.0, -10.0, 0.0))
 				burst((cars[a].position + cars[b].position) * 0.5, 5, Color("fff4dc"), 140)
 				for q in [[a, b], [b, a]]:   # a dash knocks an opponent about
-					if dash[q[0]] > 0.0 and _team(q[0]) != _team(q[1]) and hard > 330.0: cars[q[1]].spin(0.5)
+					if cars[q[0]].dashing() and _team(q[0]) != _team(q[1]) and hard > 330.0: cars[q[1]].spin(0.5)
 
 ## Nearest point of the pitch with round corners.
 func _inside(p: Vector2, r: float) -> Vector2:
@@ -355,15 +342,14 @@ func _inside(p: Vector2, r: float) -> Vector2:
 	if d.x != 0.0 and d.y != 0.0 and d.length() > CORNER - r: q = k + d.normalized() * (CORNER - r)
 	return q
 
-func _bot(i: int, dt: float) -> Dictionary:
+func bot(i: int, dt: float) -> Dictionary:
 	var c := cars[i]
 	var q := _team(i)
-	var w: Dictionary = think[i]
-	w.t -= dt
+	c.think -= dt
 	var skill := float(Players.roster[i].get("skill", 0.8))
-	if w.t <= 0.0:
-		w.t = randf_range(0.4, 0.9)
-		w.off = Vector2.from_angle(randf() * TAU) * randf_range(0.0, 95.0) * (1.35 - skill)
+	if c.think <= 0.0:
+		c.think = randf_range(0.4, 0.9)
+		c.off = Vector2.from_angle(randf() * TAU) * randf_range(0.0, 95.0) * (1.35 - skill)
 	if state == "goal": return Players.point_at(Vector2.from_angle(clock * 5.0 + i), c.heading)   # victory circles
 	var mine := _own_goal(q)
 	var there := ball + bv * 0.28
@@ -387,13 +373,13 @@ func _bot(i: int, dt: float) -> Dictionary:
 		var behind := there - aim * (br + 62.0)
 		var to_ball := (there - c.position).normalized()
 		if to_ball.dot(aim) > 0.72:
-			go = there + w.off * 0.35
+			go = there + c.off * 0.35
 			shoot = c.position.distance_to(there) < 190.0 and to_ball.dot(Vector2.from_angle(c.heading)) > 0.94
 		else:   # drive round the ball, not through it
-			go = behind + w.off * 0.5
+			go = behind + c.off * 0.5
 			if (behind - c.position).normalized().dot(to_ball) > 0.75 and c.position.distance_to(behind) > br: go += aim.orthogonal() * (br + 90.0) * (1.0 if aim.orthogonal().dot(c.position - there) > 0.0 else -1.0)
 	else:
-		go = mine.lerp(there, 0.42) + w.off
+		go = mine.lerp(there, 0.42) + c.off
 	return Players.point_at((go - c.position) / 60.0, c.heading, shoot and randf() < 3.0 * dt)
 
 ## All for all: the goal that lies best for somebody at this place; a leader's goal is a little more attractive.
@@ -417,7 +403,7 @@ func _move_ball(dt: float) -> void:
 		var c := cars[i]
 		var d := ball - c.position
 		var dist := d.length()
-		var cr := CAR_R * size[i]
+		var cr := CAR_R * c.size
 		if dist >= r + cr: continue
 		var nn := d / dist if dist > 0.01 else Vector2.RIGHT
 		if ice > 0.0:   # frozen: the car bounces off
@@ -427,7 +413,7 @@ func _move_ball(dt: float) -> void:
 		ball = c.position + nn * (r + cr)
 		var rel := (c.vel - bv).dot(nn)
 		if rel <= 0.0: continue
-		var kick := rel * 1.45 * float(b[1]) * (1.35 if dash[i] > 0.0 else 1.0) * (1.6 if _has(i, "boot") else 1.0) + 40.0
+		var kick := rel * 1.45 * float(b[1]) * (1.35 if c.dashing() else 1.0) * (1.6 if _has(i, "boot") else 1.0) + 40.0
 		if Players.princess(i):   # her shots know the way
 			var aim := (_own_goal(1 - _team(i)) if teams else _easiest(i, ball)) - ball
 			nn = nn.slerp(aim.normalized(), 0.55).normalized() if absf(nn.angle_to(aim)) < 2.6 else nn
@@ -482,7 +468,7 @@ func _goal(team: int) -> void:
 			who = i
 			break
 	var own := touched.size() > 0 and _team(touched[0]) != team
-	if who >= 0: goals_by[who] += worth
+	if who >= 0: cars[who].goals += worth
 	var s := "GOAL!" if own or who < 0 else "%s SCORES!" % Players.NAMES[who]
 	announce(Vector2(960, 420), s + ("  x2" if worth == 2 else ""), _col(team), 120, 1.6)
 	if own: announce(Vector2(960, 540), "%s, WRONG GOAL!" % Players.NAMES[touched[0]], Players.COLORS[touched[0]], 56, 1.6)
@@ -503,7 +489,7 @@ func _goal_all(owner_: int, worth: int) -> void:
 	goals[owner_] = maxi(0, goals[owner_] - 1)
 	if who >= 0:
 		goals[who] += worth
-		goals_by[who] += worth
+		cars[who].goals += worth
 	last_team = who
 	var col: Color = Color.WHITE if who < 0 else Players.COLORS[who]
 	announce(Vector2(960, 420), ("WRONG GOAL!" if who < 0 else "%s SCORES!" % Players.NAMES[who]) + ("  x2" if worth == 2 and who >= 0 else ""), col, 120, 1.6)
@@ -577,9 +563,7 @@ func _draw_under(ci: Node2D) -> void:
 		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-15, 14), p + Vector2(15, 14), p + Vector2(6, -14), p + Vector2(-6, -14)]), _col(fan).darkened(0.25))
 		ci.draw_circle(p + Vector2(0, -20), 12.0, _col(fan))
 	for i in n:
-		ci.draw_circle(cars[i].position, 43.0 * size[i], Color(_col(_team(i)), 0.35))
-		ci.draw_arc(cars[i].position, 43.0 * size[i], 0, TAU, 32, _col(_team(i)), 5.0)
-		if cd[i] > 0.0: ci.draw_arc(cars[i].position, 43.0 * size[i] + 8.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd[i] / 1.6), 28, Color(1, 1, 1, 0.8), 4.0)
+		draw_ring(ci, cars[i], 43.0 * cars[i].size, _col(_team(i)), 0.35, 43.0 * cars[i].size + 8.0, Color(1, 1, 1, 0.8))
 
 func _draw_over(ci: Node2D) -> void:
 	if teams and n == 4: Players.team_marks(ci, cars.map(func(c): return c.position), 1.25, state == "count")
@@ -615,7 +599,7 @@ func _draw_ball(ci: Node2D) -> void:
 	ci.draw_circle(ball + Vector2(-0.35, -0.4) * r, r * 0.22, Color(1, 1, 1, 0.45))
 	draw_puffs(ci)
 	for i in n:
-		if Players.princess(i): Players.tiara(ci, cars[i].position + Vector2(0, -52.0 * size[i]))
+		if Players.princess(i): Players.tiara(ci, cars[i].position + Vector2(0, -52.0 * cars[i].size))
 		if state == "count" or not Players.is_bot(i) and clock < 6.0: Minigame.text(ci, cars[i].position + Vector2(0, 88 if teams else 66), Players.NAMES[i], 26, Players.COLORS[i])
 
 ## Turns a point on the ball by how far it has rolled.

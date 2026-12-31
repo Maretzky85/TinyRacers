@@ -3,6 +3,7 @@ extends Minigame
 ## Base of the games on one screen: sumo, bomb tag, football, balloons. Runs the clock, the 3-2-1, the shaking table,
 ## puffs and floating texts. A game calls build() in _ready, puts its cars in `world`, calls count_down() for every
 ## round, and overrides step(), which runs once per tick after GO, in every state. It may name its own states.
+## Cars come from add_car(), what their players want from controls(); a game writes bot().
 const MAX_PUFFS = 300
 var world: Node2D             # shakes; the HUD does not
 var state := "count"          # "count", then "play", then whatever the game sets
@@ -21,6 +22,8 @@ func step(_dt: float) -> void: pass
 func counting(_dt: float) -> void: pass
 ## GO!
 func started() -> void: pass
+## What bot i does now: {turn, throttle, item}, see Players.point_at().
+func bot(_i: int, _dt: float) -> Dictionary: return {}
 
 # The menu shows a photo of every game. It is painted by a game that was made but never started: no _ready, n = 0.
 ## Which part of the world is on it: [middle, width]
@@ -42,6 +45,20 @@ func still(f: Callable, z := -10) -> Node2D:
 	l.draw.connect(f.bind(l))
 	world.add_child(l)
 	return l
+
+## Puts a car on the table. numbers: anything that Car and ArenaCar can be told, by name.
+func add_car(numbers: Dictionary, car := ArenaCar.new()) -> ArenaCar:
+	for k in numbers:
+		assert(k in car, "a car has no " + k)
+		car.set(k, numbers[k])
+	car.z_index = 3
+	world.add_child(car)
+	return car
+
+## {turn, throttle, item}: item = wants to dash. Nothing before and after the game, unless always.
+func controls(i: int, car: ArenaCar, dt: float, always := false) -> Dictionary:
+	if state != "play" and not always: return {"turn": 0.0, "throttle": 0.0, "item": false}
+	return bot(i, dt) if Players.is_bot(i) else Players.drive_input(i, car.heading)
 
 func count_down(seconds: float) -> void:
 	state = "count"
@@ -118,3 +135,26 @@ func draw_count(ci: Node2D, mid: Vector2) -> void:
 		var u := t / (_count_len / 3.0)
 		text(ci, mid, str(3 - mini(2, int(u))), int(230 - 70 * fposmod(u, 1.0)), Color("fff4e2"))
 	elif state == "play" and t < 0.5: text(ci, mid, "GO!", int(200 - 300 * maxf(0.0, t - 0.25)), Color("7dff8c"))
+
+## A ring under a car, and a second one round it that fills until it can dash again.
+func draw_ring(ci: Node2D, car: ArenaCar, r: float, col: Color, fill: float, wait_r: float, wait_col: Color) -> void:
+	ci.draw_circle(car.position, r, Color(col, fill))
+	ci.draw_arc(car.position, r, 0, TAU, 36, col, 5.0)
+	if car.wait > 0.0: ci.draw_arc(car.position, wait_r, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - car.wait / car.dash_every), 28, wait_col, 4.0)
+
+## The same in one bold ring: it fills white, and shines in the player's colour when the car can dash.
+func draw_dial(ci: Node2D, car: ArenaCar) -> void:
+	var col: Color = Players.COLORS[car.idx]
+	ci.draw_circle(car.position, 47, Color(col, 0.20))
+	ci.draw_arc(car.position, 47, 0, TAU, 40, Color(0, 0, 0, 0.35), 8)
+	if car.wait > 0.0: ci.draw_arc(car.position, 47, -PI / 2, -PI / 2 + TAU * (1.0 - car.wait / car.dash_every), 40, Color(1, 1, 1, 0.75), 6)
+	else: ci.draw_arc(car.position, 47, 0, TAU, 40, col.lightened(0.35), 7)
+
+## A crown that hops over the winner's car.
+func draw_crown(ci: Node2D, car: Car, above: float) -> void:
+	var c := car.position + Vector2(0, -above - absf(sin(clock * 6.0)) * 14)
+	var p := PackedVector2Array([Vector2(-32, 16), Vector2(-36, -18), Vector2(-16, -2), Vector2(0, -28), Vector2(16, -2), Vector2(36, -18), Vector2(32, 16)])
+	for i in p.size(): p[i] += c
+	ci.draw_colored_polygon(p, Color("ffd23c"))
+	p.append(p[0])
+	ci.draw_polyline(p, Color("6b4300"), 5, true)

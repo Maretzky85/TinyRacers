@@ -23,18 +23,15 @@ func _slot(i: int) -> Dictionary:
 	var me := race.racers[i]
 	var c := me.car
 	var v := maxf(200.0, c.vel.length())
-	var k := me.prog + v * FLIGHT / 20.0   # the place keeps moving while you fly
-	for j in race.trk.jumps:   # never land on a ramp or in a hole
-		var past := posmod(int(k) + 7 - j.i, race.np)
-		if past < 7 + int(j.after): k += int(j.after) - (past - 7)
-	return {"k": k, "v": v, "lat": clampf((c.position - race.pts[posmod(me.prog, race.np)]).dot(race.dir_at(me.prog).orthogonal()), -70.0, 70.0)}
+	var k := race.road.past_jumps(int(me.prog + v * FLIGHT / 20.0))   # the place keeps moving while you fly
+	return {"k": k, "v": v, "lat": clampf(race.road.side(c.position, me.prog), -70.0, 70.0)}
 
 func _start_glide(i: int, slot: Dictionary) -> void:
 	var me := race.racers[i]
 	me.glide = slot.merged({"from": me.car.position, "h": me.car.heading, "t": 0.0})
 	me.car.spin_t = 0.0
 	me.hook_t = 0.0
-	me.bot_cut = -1
+	me.wants_cut = -1
 	me.on_cut = -1
 
 ## Moves a car whose `glide` is not empty.
@@ -44,10 +41,10 @@ func fly(i: int, dt: float) -> void:
 	var c := me.car
 	g.t += dt
 	var k := int(g.k)
-	var to: Vector2 = race.pts[posmod(k, race.np)] + race.dir_at(k).orthogonal() * float(g.lat)
+	var to: Vector2 = race.road.point(k) + race.road.across(k) * float(g.lat)
 	var f := smoothstep(0.0, 1.0, g.t / FLIGHT)
 	c.position = (g.from as Vector2).lerp(to, f)
-	c.heading = lerp_angle(g.h, race.dir_at(k).angle(), f)
+	c.heading = lerp_angle(g.h, race.road.dir(k).angle(), f)
 	c.rotation = c.heading
 	c.immune_t = maxf(c.immune_t, 0.6)
 	c.scale = Vector2.ONE * me.size * (1.0 + 0.7 * sin(PI * f))
@@ -55,7 +52,7 @@ func fly(i: int, dt: float) -> void:
 	if randf() < 0.7: race.puff(c.position, 1, Players.COLORS[i], 40)
 	if g.t < FLIGHT: return
 	me.prog = k
-	c.vel = race.dir_at(k) * float(g.v)
+	c.vel = race.road.dir(k) * float(g.v)
 	c.z_index = 3
 	me.back_t = 1.3
 	me.lost_t = 0.0

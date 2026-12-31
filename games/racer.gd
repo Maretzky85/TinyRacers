@@ -1,11 +1,18 @@
 class_name Racer
 extends RefCounted
 ## One player in a race: the car and everything that can be going on with it. racers.gd and its add-ons ask here
-## whether a car can be reached; nobody else combines the timers below.
+## whether something reaches a car and what it does to it; nobody else combines the timers below. The rule:
+## star and giant stop everything, a bubble stops one hit of any kind, and a car that is changing places cannot be
+## touched and picks nothing up. The callers add the sound, the smoke and the push.
 signal popped                 # the bubble took a hit
 const HEARTS = 3
+const STAR = 4.0              # seconds
+const GIANT = 4.0
+const ZAP = 2.2
+const HOOK = 1.6
 var i := 0                    # player index
 var car: Car
+var road: Road
 var prog := 0                 # progress in 20 px samples, laps included
 # the whole match
 var charm := false            # Lucky Charm chosen in the lobby
@@ -37,15 +44,12 @@ var big_t := 0.0              # giant
 var bubble := false           # blocks the next hit
 var hook_t := 0.0             # being pulled towards hook_to
 var hook_to := 0
-# bots
-var bot_off := 0.0
-var bot_skill := 0.9
-var bot_item_t := 1.0
-var bot_cut := -1             # the shortcut a bot has decided to take
+var wants_cut := -1           # the shortcut a bot has decided to take
 
-func _init(player: int, c: Car) -> void:
+func _init(player: int, c: Car, on: Road) -> void:
 	i = player
 	car = c
+	road = on
 	charm = bool(Players.roster[i].get("charm", false))
 
 ## A new round: the car stands at pos, road position k.
@@ -74,9 +78,17 @@ func reset(k: int, pos: Vector2, heading: float) -> void:
 	big_t = 0.0
 	bubble = false
 	hook_t = 0.0
-	bot_off = randf_range(-55, 55)
-	bot_skill = float(Players.roster[i].get("skill", randf_range(0.86, 0.97)))
-	bot_cut = -1
+	wants_cut = -1
+
+## Every tick of the race, whatever the car is doing.
+func tick(dt: float) -> void:
+	back_t = maxf(0.0, back_t - dt)
+	name_t = maxf(0.0, name_t - dt)
+	honk_t = maxf(0.0, honk_t - dt)
+	star_t = maxf(0.0, star_t - dt)
+	zap_t = maxf(0.0, zap_t - dt)
+	big_t = maxf(0.0, big_t - dt)
+	hook_t = maxf(0.0, hook_t - dt)
 
 ## Can be seen on the table: not out, falling or away. May be in the air or changing places.
 func present() -> bool:
@@ -90,6 +102,14 @@ func in_play() -> bool:
 func grounded() -> bool:
 	return in_play() and alt <= 0.0
 
+## 1 = on the bridge, 0 = below.
+func level() -> int:
+	return int(road.deck(prog))
+
+## Does something at p touch the car? lvl as in level(), high = it reaches cars in a jump, too.
+func reached(p: Vector2, radius: float, lvl: int, high := 0.0) -> bool:
+	return in_play() and alt <= high and level() == lvl and car.position.distance_to(p) < radius
+
 func launch(speed: float) -> void:
 	valt = speed
 	alt = maxf(alt, 1.0)
@@ -98,24 +118,51 @@ func land() -> void:
 	alt = 0.0
 	valt = 0.0
 
+## Into a hole or off the table; racers.gd brings it back.
+func fall() -> void:
+	fall_t = 0.7
+	stats.falls += 1.0
+	land()
+
 ## Gone from the table; racers.gd brings it back after t seconds.
 func send_away(t: float) -> void:
 	away = true
 	fall_t = t
 	car.visible = false
 
-## Star and giant shrug everything off.
+## Star and giant: nothing on the road can do anything to this car.
 func untouchable() -> bool:
 	return star_t > 0.0 or big_t > 0.0
 
-## Spin the car unless it is protected. True if it spins.
+## May trams, water, the UFO and the police have it? Not in the air, and not just after it came back.
+func fair_game() -> bool:
+	return grounded() and not untouchable() and back_t <= 0.0
+
+## Something hits the car: does its protection stop it? A bubble is gone then.
+func shrugs_off() -> bool:
+	if untouchable() or not glide.is_empty(): return true
+	if not bubble: return false
+	bubble = false
+	car.immune_t = maxf(car.immune_t, 1.0)
+	popped.emit()
+	return true
+
+## Spin the car for about t seconds. True if it does; not if it is protected or has only just stopped spinning.
 func hit(t: float) -> bool:
-	if untouchable(): return false
-	if bubble and car.immune_t <= 0.0:
-		bubble = false
-		car.immune_t = 1.0
-		popped.emit()
-		return false
+	if car.immune_t > 0.0 or shrugs_off(): return false
 	if not car.spin(t * (0.45 if Players.princess(i) else 0.6 if charm else 1.0)): return false
 	stats.hits += 1.0
 	return true
+
+## Lightning. True if it slows the car.
+func zap() -> bool:
+	if shrugs_off(): return false
+	zap_t = ZAP
+	stats.hits += 1.0
+	return true
+
+## Ran into this one: does a star or a giant do it any harm? touching = the bodies met. True if it was flattened.
+func run_over_by(other: Racer, touching: bool) -> bool:
+	if other.big_t > 0.0 and car.position.distance_to(other.car.position) < 72.0 and hit(0.9): return true
+	if other.star_t > 0.0 and touching: hit(0.9)
+	return false

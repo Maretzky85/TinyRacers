@@ -214,8 +214,8 @@ func fit(s: String, size: int, room: float) -> int:
 	return size if w <= room else int(size * room / w)
 
 func toy(ci: Node2D, p: Vector2, s: float, col: Color, ang: float, model: int, hat: int, t: float) -> void:
-	ci.draw_set_transform(p, ang, Vector2(s, s))
-	if Opt.on("models"): CarModels.shadow(ci, model)
-	CarModels.draw(ci, model if Opt.on("models") else 0, col, t)
-	if Opt.on("hats"): Hats.draw(ci, hat, col, t)
-	ci.draw_set_transform(Vector2.ZERO)
+	var at := Transform2D(ang, Vector2(s, s), 0.0, p)
+	if Opt.on("models"):
+		ci.draw_set_transform_matrix(at)
+		CarModels.shadow(ci, model)
+	CarModels.dressed(ci, at, model, hat, col, t)

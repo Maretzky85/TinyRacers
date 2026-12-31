@@ -11,7 +11,7 @@ const CROSS = {   # theme: [kind, how many, half length, radius, speed, reach ea
 const WATER = Color("5bb8f5")
 
 var trk: Dictionary
-var crossers: Array = []   # {k, pos, dir (travel), road, kind, hl, r, v, reach, st, t, near, hit}
+var crossers: Array = []   # {k, pos, dir (travel), road, kind, hl, r, v, reach, st, t, near, hit, spared (by their bubble)}
 var sprinkler := {}        # {pos, a}
 var fountain := {}         # {pos, k, st, t, near, drops}
 var wet: Array = []        # puddles we added: {p, t}
@@ -36,9 +36,9 @@ func _ready() -> void:
 	if CROSS.has(theme):
 		var c: Array = CROSS[theme]
 		for k in _spots(int(c[1]), float(c[5])):
-			var road: Vector2 = race.dir_at(k)
-			crossers.append({"k": k, "pos": race.pts[k], "road": road, "dir": road.orthogonal() * (1.0 if rng.randf() < 0.5 else -1.0),
-				"kind": c[0], "hl": c[2], "r": c[3], "v": c[4], "reach": c[5], "st": "idle", "t": 0.0, "near": 75, "hit": []})
+			var road: Vector2 = race.road.dir(k)
+			crossers.append({"k": k, "pos": race.road.point(k), "road": road, "dir": road.orthogonal() * (1.0 if rng.randf() < 0.5 else -1.0),
+				"kind": c[0], "hl": c[2], "r": c[3], "v": c[4], "reach": c[5], "st": "idle", "t": 0.0, "near": 75, "hit": [], "spared": []})
 	elif theme == "garden":
 		var s := _spots(2, 215.0)
 		for q in s.size():
@@ -52,29 +52,24 @@ func _ready() -> void:
 	Painter.make(self, _draw_low, 1)
 	Painter.make(self, _draw_high, 5)
 
-func _near(a: int, b: int) -> int:
-	var d := absi(posmod(a, race.np) - posmod(b, race.np))
-	return mini(d, race.np - d)
-
 ## Straight pieces of road with a free line across them.
 func _spots(want: int, reach: float) -> Array:
-	var np: int = race.np
+	var np: int = race.road.np
 	var cand: Array = []
 	for k in range(26, np - 20, 3):
-		var ok := true
-		for j in trk.jumps: ok = ok and posmod(k + 16 - j.i, np) > 32 + int(j.after)
-		for it in trk.items: ok = ok and _near(k, it) > 6
-		if not trk.over.is_empty(): ok = ok and _near(k, trk.over.mid) > 34 and _near(k, trk.over.under) > 34
-		if not ok or race.straightness(k) < 0.8: continue
-		var side: Vector2 = race.dir_at(k).orthogonal() * reach
-		var a: Vector2 = race.pts[k] - side
-		var b: Vector2 = race.pts[k] + side
-		var bad := (1.0 - float(race.straightness(k))) * 8.0
+		var ok := not race.road.jump(k, 16, 17)
+		for it in trk.items: ok = ok and race.road.apart(k, it) > 6
+		if not trk.over.is_empty(): ok = ok and race.road.apart(k, trk.over.mid) > 34 and race.road.apart(k, trk.over.under) > 34
+		if not ok or race.road.straightness(k) < 0.8: continue
+		var side: Vector2 = race.road.across(k) * reach
+		var a: Vector2 = race.road.point(k) - side
+		var b: Vector2 = race.road.point(k) + side
+		var bad := (1.0 - float(race.road.straightness(k))) * 8.0
 		for e in [a, b]:
 			if not (trk.table as Rect2).grow(-30.0).has_point(e): bad += 2.5
 		for q in range(0, np, 4):
-			if _near(q, k) > 26:
-				var p: Vector2 = race.pts[q]
+			if race.road.apart(q, k) > 26:
+				var p: Vector2 = race.road.point(q)
 				if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < float(trk.width) * 0.5 + 40.0:
 					bad += 6.0
 					break
@@ -86,7 +81,7 @@ func _spots(want: int, reach: float) -> Array:
 	for c in cand:
 		if out.size() >= want or c[1] >= 6.0: break
 		if trk.theme == "garden" and not _free(_beside(c[0])): continue
-		if out.all(func(o): return _near(o, c[0]) > np / (want + 2)): out.append(c[0])
+		if out.all(func(o): return race.road.apart(o, c[0]) > np / (want + 2)): out.append(c[0])
 	return out
 
 func _free(p: Vector2) -> bool:
@@ -97,7 +92,7 @@ func _beside(k: int) -> Vector2:
 	var best := Vector2.ZERO
 	var score := INF
 	for s in [1.0, -1.0]:
-		var p: Vector2 = race.pts[k] + race.dir_at(k).orthogonal() * s * (float(trk.width) * 0.5 + 72.0)
+		var p: Vector2 = race.road.point(k) + race.road.across(k) * s * (float(trk.width) * 0.5 + 72.0)
 		var bad := 0.0 if (trk.table as Rect2).grow(-60.0).has_point(p) else 20.0
 		for o in trk.obstacles: bad += 3.0 if Geometry2D.get_closest_point_to_segment(p, o.a, o.b).distance_to(p) < float(o.r) + 60.0 else 0.0
 		if bad < score:
@@ -121,21 +116,15 @@ func reset() -> void:
 	expo_in = randf_range(7.0, 11.0)
 	flash = 9.0
 
-func _touchable(i: int) -> bool:
-	var r: Racer = race.racers[i]
-	return r.grounded() and r.star_t <= 0.0 and r.back_t <= 0.0
-
 ## The car in last place (-1 when only one is left).
 func _last() -> int:
-	var up: Array = race.alive()
-	if up.size() < 2: return -1
-	up.sort_custom(func(a, b): return race.racers[a].prog < race.racers[b].prog)
-	return up[0]
+	var up := race.in_order()
+	return up[-1] if up.size() > 1 else -1
 
 ## Samples from the first car to spot k.
 func _ahead(k: int) -> int:
 	var l: int = race.leader()
-	return posmod(k - race.racers[l].prog, race.np) if l >= 0 else 9999
+	return posmod(k - race.racers[l].prog, race.road.np) if l >= 0 else 9999
 
 func _seen(p: Vector2, grow := 200.0) -> bool:
 	return race.view().grow(grow).has_point(p)
@@ -171,22 +160,27 @@ func _cross(c: Dictionary, dt: float) -> void:
 				c.st = "run"
 				c.t = 0.0
 				c.hit = []
+				c.spared = []
 				Sfx.play("boost", -10, 0.6)
 		"run":
 			var u: float = -c.reach + c.t * c.v
 			for i in race.n:
-				if not _touchable(i): continue
+				if not race.racers[i].fair_game(): continue
 				var car: Car = race.racers[i].car
 				var rel: Vector2 = car.position - c.pos
 				var x := rel.dot(c.dir) - u
 				var y := rel.dot(c.road)
 				var gap: float = Vector2(maxf(0.0, absf(x) - c.hl), y).length() - c.r - Car.RADIUS + 4.0
 				if gap >= 0.0: continue
+				if c.spared.has(i): continue
 				if i == _last():   # whoever is last hops over it instead of being punished
 					if not c.hit.has(i):
 						c.hit.append(i)
 						race.racers[i].launch(330.0)
 						Sfx.play("boost", -8, 1.5)
+					continue
+				if not c.hit.has(i) and race.racers[i].shrugs_off():
+					c.spared.append(i)
 					continue
 				var s := 1.0 if y >= 0.0 else -1.0
 				car.position += c.road * s * minf(-gap, 700.0 * dt)   # always out along the road, never off it
@@ -205,7 +199,7 @@ func _cross(c: Dictionary, dt: float) -> void:
 func _sprinkle(dt: float) -> void:
 	sprinkler.a = wrapf(sprinkler.a + 1.25 * dt, 0.0, TAU)
 	for i in race.n:
-		if not _touchable(i): continue
+		if not race.racers[i].fair_game(): continue
 		var car: Car = race.racers[i].car
 		var d: Vector2 = car.position - sprinkler.pos
 		if d.length() < 340.0 and absf(angle_difference(d.angle(), sprinkler.a)) < 0.16:
@@ -230,7 +224,7 @@ func _gush(dt: float) -> void:
 				f.st = "gush"
 				f.t = 0.0
 				Sfx.play("splat", -2, 0.7)
-				var side: Vector2 = (race.pts[f.k] - f.pos).normalized()
+				var side: Vector2 = (race.road.point(f.k) - f.pos).normalized()
 				for q in 3:
 					var p := {"pos": f.pos + side * (125.0 + 45.0 * (q % 2)) + side.orthogonal() * (q - 1) * 105.0, "r": 52.0, "kind": "slip"}
 					trk.puddles.append(p)
@@ -241,7 +235,7 @@ func _gush(dt: float) -> void:
 		"gush":
 			for q in 3: f.drops.append({"d": Vector2.from_angle(randf() * TAU) * randf_range(60, 270), "t": 0.0})
 			for i in race.n:
-				if not _touchable(i): continue
+				if not race.racers[i].fair_game(): continue
 				var d: Vector2 = race.racers[i].car.position - f.pos
 				if d.length() < 260.0: race.racers[i].car.vel += d.normalized() * 620.0 * dt
 			if f.t > 1.5:

@@ -44,8 +44,9 @@ func happen(what: String) -> void:
 			var c := race.racers[up[0]].car
 			paw = c.position
 			paw_t = 0.6
-			race.racers[up[0]].hit(1.0)
-			c.vel *= 0.25
+			if not race.racers[up[0]].shrugs_off():
+				race.racers[up[0]].hit(1.0)
+				c.vel *= 0.25
 			race.puff(c.position, 14, Color("f2b27a"), 260)
 			race.shake = 14.0
 			Sfx.play("splat")
@@ -81,9 +82,7 @@ func marked() -> Dictionary:
 
 ## On the road, first one first.
 func _movable() -> Array:
-	var up := race.alive().filter(func(i): return race.racers[i].grounded())
-	up.sort_custom(func(a, b): return race.racers[a].prog > race.racers[b].prog)
-	return up
+	return race.in_order().filter(func(i): return race.racers[i].grounded())
 
 func _round_table(up: Array) -> Dictionary:
 	var plan := {}
@@ -102,14 +101,13 @@ func _sleigh(dt: float) -> void:
 	sleigh.t += dt
 	if int(was / 0.28) != int(sleigh.t / 0.28) and sleigh.t < 3.2:
 		var k := int(sleigh.k0) + int(sleigh.t * 26.0)
-		var free: bool = race.trk.jumps.all(func(j): return j.gap <= 0.0 or posmod(k + 4 - j.i, race.np) > int(j.after) + 8)
-		if free: falling.append({"pos": _sleigh_pos(sleigh.t) + race.dir_at(k).orthogonal() * randf_range(-0.34, 0.34) * float(race.trk.width), "t": 0.0})
+		if not race.road.jump(k, 4, 5, true): falling.append({"pos": _sleigh_pos(sleigh.t) + race.road.across(k) * randf_range(-0.34, 0.34) * float(race.trk.width), "t": 0.0})
 		Sfx.play("pick", -14, 1.8)
 	if sleigh.t > 3.8: sleigh = {}
 
 func _sleigh_pos(t: float) -> Vector2:
 	var k := int(sleigh.k0) + int(t * 26.0)
-	return race.pts[posmod(k, race.np)].lerp(race.pts[posmod(k + 1, race.np)], fmod(t * 26.0, 1.0))
+	return race.road.point(k).lerp(race.road.point(k + 1), fmod(t * 26.0, 1.0))
 
 # ---------------------------------------------------------------- drawing
 func overlay(ci: CanvasItem) -> void:

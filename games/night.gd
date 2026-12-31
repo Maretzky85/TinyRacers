@@ -19,8 +19,8 @@ func _ready() -> void:
 	spots = lamps.duplicate()
 	if spots.size() < 12:   # no street lamps here: little lanterns along the road
 		var side := 1.0
-		for k in range(0, race.np, 26):
-			spots.append(race.pts[k] + race.dir_at(k).orthogonal() * side * (float(race.trk.width) * 0.5 + 34.0))
+		for k in range(0, race.road.np, 26):
+			spots.append(race.road.point(k) + race.road.across(k) * side * (float(race.trk.width) * 0.5 + 34.0))
 			side = -side
 		var l := Painter.make(self, _draw_lanterns, 3)
 		l.set_process(false)

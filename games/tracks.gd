@@ -219,6 +219,10 @@ static func get_track(i: int, reverse := false) -> Dictionary:
 static func later(i: int) -> Callable:
 	return _recipe(defs()[posmod(i, count())])
 
+## Which table it lies on, without building it.
+static func theme(i: int) -> String:
+	return defs()[posmod(i, count())].theme
+
 ## What a track is known by: two are different if their keys are, also when they have the same name.
 static func key(i: int) -> String:
 	return _key(defs()[posmod(i, count())], Opt.on("cuts"))

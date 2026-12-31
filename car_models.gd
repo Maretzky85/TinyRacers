@@ -28,6 +28,24 @@ static func shadow(ci: CanvasItem, m: int) -> void:
 		"bus": box(ci, Rect2(-34, -17, 68, 34), c, 6)
 		_: box(ci, Rect2(-29, -16, 58, 32), c, 8)
 
+## The body player i picked in the lobby (bots get a random one). EXTRAS can switch models off.
+static func of(i: int) -> int:
+	return int(Players.roster[i].get("model", 0)) if Opt.on("models") and i < Players.roster.size() else 0
+
+## The car of player i with its hat, drawn at `at`. The leader wears a crown instead. hat: where it sits on the car.
+static func player(ci: CanvasItem, at: Transform2D, i: int, t: float, crown := false, hat := Transform2D()) -> void:
+	dressed(ci, at, of(i), Hats.of(i), Players.COLORS[i], t, crown, hat)
+
+## The same for somebody who is not in the roster yet. Afterwards ci draws without a transform.
+static func dressed(ci: CanvasItem, at: Transform2D, m: int, h: int, col: Color, t: float, crown := false, hat := Transform2D()) -> void:
+	ci.draw_set_transform_matrix(at)
+	draw(ci, m if Opt.on("models") else 0, col, t)
+	if Opt.on("hats"):
+		ci.draw_set_transform_matrix(at * hat)
+		if crown: Hats.crown(ci)
+		else: Hats.draw(ci, h, col, t)
+	ci.draw_set_transform_matrix(Transform2D())
+
 ## A toy car on a photo: i = colour, base = from the photo's world to the screen.
 static func toy(ci: CanvasItem, base: Transform2D, p: Vector2, ang: float, s: float, i: int, t: float, model := -1) -> void:
 	var col := Color(Players.PALETTE[i][1])

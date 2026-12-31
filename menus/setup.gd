@@ -41,4 +41,9 @@ func draw(ci: Node2D) -> void:
 		for q in qs[k][2].size():   # how many answers there are, and which one this is
 			ci.draw_circle(r.get_center() + Vector2((q - (qs[k][2].size() - 1) * 0.5) * 26, 50), 7.0 if q == at else 4.5, col if q == at else Color(col, 0.4))
 		if on: art.side_arrows(ci, r, main.t, 22.0)
+	if id == "racers" and Opt.answers(id).get("night", 0) == 1 and _why_not() != "": art.tape(ci, Vector2(960, 905), _why_not(), 34, Color("ffe66b"))
 	Hint.row(ci, Vector2(960, 985), [["ok", "on to the cars"], ["ud", "question"], ["lr", "answer"], ["back", "back"]], main.hint_dev(), 34)
+
+## NIGHT was chosen, but it will not get dark.
+func _why_not() -> String:
+	return RacePlan.never_dark(main.screens.race.track_sel - 1)

@@ -254,9 +254,7 @@ func _draw_world(ci: Node2D) -> void:
 	for k in range(0, ghost.size() - 2, 4): ci.draw_line(ghost[k], ghost[k + 2], Color("7dffa0"), 22.0)
 	var who: int = humans[pen]
 	ci.draw_circle(pos, 105.0, Color(Players.COLORS[who], 0.35))
-	ci.draw_set_transform(pos, heading, Vector2.ONE * 2.9)
-	CarModels.draw(ci, int(Players.roster[who].get("model", 0)) if Opt.on("models") else 0, Players.COLORS[who], t)
-	ci.draw_set_transform(Vector2.ZERO)
+	CarModels.player(ci, Transform2D(heading, Vector2.ONE * 2.9, 0.0, pos), who, t)
 
 func _draw_hud(ci: Node2D) -> void:
 	if state == "show":

@@ -5,10 +5,11 @@ const WAIT = 2.6           # seconds between two drops
 const LIFE = 8.0
 const SPEED = 820.0
 var bees := {}             # player: {off (from the camera), v, wait, aim}
-var honey: Array = []      # {p, t, by}
+var honey: Array = []      # {p, t, by, lvl: on the bridge?}
 
 func _ready() -> void:
-	Painter.make(self, _draw_honey, 1)
+	Painter.make(self, _draw_honey.bind(0), 1)
+	Painter.make(self, _draw_honey.bind(1), 4)   # on the bridge
 	Painter.make(self, _draw_bees, 8)
 
 func reset() -> void:
@@ -28,7 +29,7 @@ func step(dt: float) -> void:
 		if Players.is_bot(i):
 			var l: int = race.leader()
 			if l >= 0:
-				var to: Vector2 = race.pts[posmod(race.racers[l].prog + int(b.aim), race.np)] + Vector2(70, 0).rotated(race.clock * 2.0 + i) - race.cam.position - b.off
+				var to: Vector2 = race.road.point(race.racers[l].prog + int(b.aim)) + Vector2(70, 0).rotated(race.clock * 2.0 + i) - race.cam.position - b.off
 				dir = (to / 120.0).limit_length(0.8)
 				drop = b.wait <= 0.0 and to.length() < 90.0 and randf() < 0.02
 		else:
@@ -39,21 +40,22 @@ func step(dt: float) -> void:
 		b.off = (b.off + b.v * dt).clamp(-half, half)
 		if drop and b.wait <= 0.0:
 			b.wait = WAIT
-			honey.append({"p": race.cam.position + b.off, "t": 0.0, "by": i})
+			var at: Vector2 = race.cam.position + b.off
+			honey.append({"p": at, "t": 0.0, "by": i, "lvl": int(race.road.over(at))})
 			Sfx.play("splat", -8, 1.4)
 	for h in honey:
 		h.t += dt
 		if h.t < 0.25: continue   # still falling
 		for r: Racer in race.racers:
-			if not r.grounded() or r.untouchable(): continue
 			var c := r.car
-			if c.position.distance_to(h.p) < 54.0:
+			if r.reached(h.p, 54.0, h.lvl) and not r.untouchable():
 				c.vel *= exp(-3.4 * dt)
 				if randf() < 0.25: race.puff(c.position, 1, Color("ffc93a"), 50)
 	honey = honey.filter(func(h): return h.t < LIFE)
 
-func _draw_honey(ci: Node2D) -> void:
+func _draw_honey(ci: Node2D, lvl: int) -> void:
 	for h in honey:
+		if h.lvl != lvl: continue
 		var k := clampf(h.t / 0.25, 0.0, 1.0)
 		var a := clampf((LIFE - h.t) / 1.5, 0.0, 1.0)
 		if k < 1.0:

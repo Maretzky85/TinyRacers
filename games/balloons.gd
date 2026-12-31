@@ -9,7 +9,7 @@ const OBST = [                 # [pos, radius, look]
 	[Vector2(960, 598), 112.0, "cake"], [Vector2(490, 430), 70.0, "gift"], [Vector2(1430, 766), 70.0, "gift"],
 	[Vector2(490, 766), 56.0, "cup"], [Vector2(1430, 430), 56.0, "cup"]]
 const SPAWNS = [Vector2(200, 300), Vector2(1720, 900), Vector2(1720, 300), Vector2(200, 900)]
-const DASH_CD = 2.0
+const CAR = {"max_speed": 500.0, "accel": 1050.0, "grip": 5.0, "turn_rate": 4.6, "dash_every": 2.0, "dash_time": 0.35, "dash_push": 0.28}
 const SAFE = 1.4               # after a pop nobody can take the next one at once
 const REFILL = 3.0
 const TIME = 75.0
@@ -34,16 +34,10 @@ func _ready() -> void:
 	var who := PERSONA.duplicate()
 	who.shuffle()
 	for i in n:
-		var c := Car.new()
-		c.max_speed = 500.0
-		c.accel = 1050.0
-		c.grip = 5.0
-		c.turn_rate = 4.6
-		world.add_child(c)
+		var c := add_car(CAR)
 		c.setup(i, SPAWNS[i], ((ARENA.get_center() as Vector2) - SPAWNS[i]).angle())
 		c.scale = Vector2.ONE * SCALE
-		c.z_index = 3
-		var p := {"car": c, "pts": 0, "b": [], "safe": 0.0, "refill": 0.0, "cd": 0.0, "dash": 0.0, "per": who[i % 4], "wob": 0.0, "think": 0.0}
+		var p := {"car": c, "pts": 0, "b": [], "safe": 0.0, "refill": 0.0, "per": who[i % 4], "wob": 0.0, "think": 0.0}
 		ps.append(p)
 		_fill(p)
 	Sfx.play_music("race")
@@ -111,22 +105,16 @@ func _check_end() -> void:
 func _cars(dt: float) -> void:
 	for i in n:
 		var p: Dictionary = ps[i]
-		var c: Car = p.car
+		var c: ArenaCar = p.car
 		p.safe = maxf(0.0, p.safe - dt)
-		p.cd = maxf(0.0, p.cd - dt)
-		p.dash = maxf(0.0, p.dash - dt)
 		if p.b.is_empty():
 			p.refill += dt
 			if p.refill >= REFILL * (0.4 if Players.princess(i) else 1.0):
 				_fill(p)
 				Sfx.play("pick", -4)
-		var inp: Dictionary = _bot(i, p, dt) if Players.is_bot(i) else Players.drive_input(i, c.heading)
-		if inp.item and p.cd <= 0.0:
-			p.cd = DASH_CD
-			p.dash = 0.35
-			c.boost_t = 0.28
-			Sfx.play("boost", -6, randf_range(0.95, 1.1))
-		if p.dash > 0.0 and randf() < 0.6: burst(c.position, 1, Players.COLORS[i].lightened(0.5), 50.0)
+		var inp := controls(i, c, dt)
+		c.button(dt, inp.item)
+		if c.dashing() and randf() < 0.6: burst(c.position, 1, Players.COLORS[i].lightened(0.5), 50.0)
 		c.drive(dt, inp.turn, inp.throttle)
 		var box := ARENA.grow(-CAR_R)
 		var q := c.position.clamp(box.position, box.end)
@@ -195,8 +183,9 @@ func _gold(dt: float) -> void:
 	gold.pos += (gold.vel + Vector2(0, sin(gold.t * 1.7) * 90.0)) * dt
 	if absf(gold.pos.x - 960.0) > 1020.0: gold = {}
 
-func _bot(i: int, p: Dictionary, dt: float) -> Dictionary:
-	var c: Car = p.car
+func bot(i: int, dt: float) -> Dictionary:
+	var p: Dictionary = ps[i]
+	var c: ArenaCar = p.car
 	p.think -= dt
 	if p.think <= 0.0:
 		p.think = randf_range(0.25, 0.6)
@@ -280,11 +269,9 @@ func _balloon(ci: Node2D, at: Vector2, r: float, col: Color) -> void:
 func _draw_under(ci: Node2D) -> void:
 	for i in n:
 		var p: Dictionary = ps[i]
-		var c: Car = p.car
+		var c: ArenaCar = p.car
 		var col: Color = Players.TEAM_COL[Players.team(i)] if teams else Players.COLORS[i]
-		ci.draw_circle(c.position, 46.0, Color(col, 0.25))
-		ci.draw_arc(c.position, 46.0, 0, TAU, 36, col, 5.0)
-		if p.cd > 0.0: ci.draw_arc(c.position, 53.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - p.cd / DASH_CD), 28, Color(0.3, 0.2, 0.4, 0.8), 4.0)
+		draw_ring(ci, c, 46.0, col, 0.25, 53.0, Color(0.3, 0.2, 0.4, 0.8))
 		var fwd := Vector2.from_angle(c.heading)
 		ci.draw_line(c.position + fwd * 30.0, _tip(i), Color("4a4c56"), 13.0)   # the needle
 		ci.draw_line(c.position + fwd * 30.0, _tip(i), Color("ffffff"), 6.0)
