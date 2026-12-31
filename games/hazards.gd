@@ -252,7 +252,7 @@ func _gush(dt: float) -> void:
 func _expose(dt: float) -> void:
 	if expo < 0.0:
 		expo_in -= dt
-		if expo_in <= 0.0 and race.event == "":
+		if expo_in <= 0.0 and race.luck.event == "":
 			expo = 2.4
 			Sfx.play("beep", -4, 0.9)
 		return

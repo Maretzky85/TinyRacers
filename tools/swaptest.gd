@@ -22,9 +22,7 @@ func start() -> void:
 	while race.state != "race" or race.st_t < 3.0: race._physics_process(1.0 / 60.0)
 
 func shuffle() -> void:
-	race.event = "shuffle"
-	race._do_event()
-	race.event = ""
+	race.luck.happen("shuffle")
 	step(6)
 
 func step(k: int) -> void:

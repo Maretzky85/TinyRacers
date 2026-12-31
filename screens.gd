@@ -238,14 +238,15 @@ func draw_pause(ci: Node2D, m: Node) -> void:
 	blocks(ci, Vector2(960, top + 90), "PAUSED", 96.0, m.ticks())
 	Hint.row(ci, Vector2(960, top + 205), [["ok", "go on"], ["back", "quit to the menu"]], Hint.who(Players.devices()), 44, false, INK)
 	if guide:
+		var presents = load("res://games/presents.gd")   # not at the start: it brings the whole race with it
 		var k := 0
-		for id: String in m.game.ITEMS:
+		for id: String in presents.ITEMS:
 			var p := Vector2(235 + (k % 3) * 520, 380 + (k / 3) * 165)
 			ci.draw_circle(p, 41.0, Color("e4e9f5"))
-			m.game.draw_item(ci, id, p, 1.8)
+			presents.icon(ci, id, p, 1.8)
 			ci.draw_set_transform(Vector2.ZERO)
-			ci.draw_string(ThemeDB.fallback_font, p + Vector2(56, -3), m.game.ITEMS[id][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 32, PINK)
-			ci.draw_string(ThemeDB.fallback_font, p + Vector2(56, 28), m.game.ITEMS[id][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
+			ci.draw_string(ThemeDB.fallback_font, p + Vector2(56, -3), presents.ITEMS[id][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 32, PINK)
+			ci.draw_string(ThemeDB.fallback_font, p + Vector2(56, 28), presents.ITEMS[id][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
 			k += 1
 	var dev := Hint.who(Players.devices())
 	for q in 2:

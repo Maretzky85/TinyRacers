@@ -1,9 +1,9 @@
 class_name RaceAddon
 extends Node2D
-## Something extra in a race: weather, hazards, visitors, bees. racers.gd sets `race` before add_child, then calls
-## reset() per round, step(dt) per race tick and overlay(ci) from the HUD.
-## An add-on may use of the race: racers, n, trk, pts, np, cam, clock, st_t, state, event, shake,
-## dir_at(), straightness(), alive(), leader(), view(), puff() and say(). Nothing that starts with _.
+## A part of a race: presents, places, luck, and the extras weather, hazards, visitors, bees. racers.gd sets `race`
+## before add_child, then calls reset() per round, step(dt) per race tick and overlay(ci) from the HUD.
+## It may use of the race: opts, racers, n, trk, pts, np, cam, clock, st_t, state, lucky, shake, guests, presents,
+## places, luck, dir_at(), straightness(), alive(), leader(), mates(), level(), view(), puff() and say(). Nothing that starts with _.
 const Race = preload("res://games/racers.gd")
 var race: Race
 
