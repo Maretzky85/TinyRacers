@@ -150,12 +150,9 @@ static func draw(ci: CanvasItem, m: int, col: Color, t := 0.0) -> void:
 		"cheese":
 			wheels(ci, -18, 12, 16, Vector2(13, 8))
 			var w := PackedVector2Array([Vector2(32, 0), Vector2(-24, -17), Vector2(-28, 0), Vector2(-24, 17)])
-			ci.draw_colored_polygon(w, Color("ffcf3a"))
-			ci.draw_polyline(w + PackedVector2Array([w[0]]), Color("d99a12"), 3.0)
-			for q in [[-15, -7, 4.5], [-3, 3, 5.5], [-18, 8, 3.5], [10, -1, 3.5], [-5, -8, 2.6]]: ci.draw_circle(Vector2(q[0], q[1]), q[2], Color("e0a51e"))
-			ci.draw_line(Vector2(-10, 0), Vector2(-10, 0) + Vector2(-8, -3), Color("7a4a1e"), 2.5)   # flag in the player's colour
-			box(ci, Rect2(-34, -10, 17, 14), dark, 3)
-			box(ci, Rect2(-33, -9, 15, 12), col, 2)
+			ci.draw_colored_polygon(w, col)   # all of it in the player's colour: the holes make it a cheese
+			ci.draw_polyline(w + PackedVector2Array([w[0]]), dark, 3.0)
+			for q in [[-15, -7, 4.5], [-3, 3, 5.5], [-18, 8, 3.5], [10, -1, 3.5], [-5, -8, 2.6]]: ci.draw_circle(Vector2(q[0], q[1]), q[2], col.darkened(0.25))
 		"ufo":
 			ci.draw_circle(Vector2.ZERO, 26.0, dark)
 			ci.draw_circle(Vector2.ZERO, 24.0, col)
