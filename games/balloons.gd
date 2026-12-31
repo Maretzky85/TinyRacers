@@ -13,7 +13,10 @@ const CAR = {"max_speed": 500.0, "accel": 1050.0, "grip": 5.0, "turn_rate": 4.6,
 const SAFE = 1.4               # after a pop nobody can take the next one at once
 const REFILL = 3.0
 const TIME = 75.0
-const PERSONA = [[0.06, 0.8], [0.16, 0.6], [0.26, 0.5], [0.12, 0.35]]   # wobble, how often it dashes
+const PERSONA = [[0.16, 0.4], [0.26, 0.3], [0.36, 0.25], [0.22, 0.18]]   # wobble, how often it dashes
+const BOT_PACE = 0.8           # bots drive slower than the car could go
+const REACH = 16.0             # how far from the balloon the needle still pops it
+const BOT_REACH = 5.0          # bots have to aim better
 
 var ps: Array = []
 var target := 12
@@ -39,7 +42,7 @@ func _ready() -> void:
 		var c := add_car(CAR)
 		c.setup(i, SPAWNS[i], ((ARENA.get_center() as Vector2) - SPAWNS[i]).angle())
 		c.scale = Vector2.ONE * SCALE
-		var p := {"car": c, "pts": 0, "b": [], "safe": 0.0, "refill": 0.0, "per": who[i % 4], "wob": 0.0, "think": 0.0}
+		var p := {"car": c, "pts": 0, "b": [], "safe": 0.0, "refill": 0.0, "per": who[i % 4], "wob": 0.0, "think": 0.0, "go": ARENA.get_center()}
 		ps.append(p)
 		_fill(p)
 	Sfx.play_music("race")
@@ -154,7 +157,7 @@ func _needles() -> void:
 			var q: Dictionary = ps[j]
 			if mates(i, j) or q.safe > 0.0: continue
 			for b in q.b:
-				if tip.distance_to(b.pos) > BALLOON_R + (20.0 if Players.princess(i) else 9.0): continue
+				if tip.distance_to(b.pos) > BALLOON_R + (20.0 if Players.princess(i) else BOT_REACH if Players.is_bot(i) else REACH): continue
 				var worth := 2 if _leads(j) else 1
 				ps[i].pts += worth
 				q.b.erase(b)
@@ -183,26 +186,16 @@ func _gold(dt: float) -> void:
 	gold.pos += (gold.vel + Vector2(0, sin(gold.t * 1.7) * 90.0)) * dt
 	if absf(gold.pos.x - 960.0) > 1020.0: gold = {}
 
+## A bot looks up now and then and drives to where it saw the balloons, so one can dodge it.
 func bot(i: int, dt: float) -> Dictionary:
 	var p: Dictionary = ps[i]
 	var c: ArenaCar = p.car
 	p.think -= dt
 	if p.think <= 0.0:
-		p.think = randf_range(0.25, 0.6)
+		p.think = randf_range(0.35, 0.75)
 		p.wob = randf_range(-1.0, 1.0) * float(p.per[0])
-	var go := ARENA.get_center()
-	var best := INF
-	for j in n:
-		if mates(i, j) or ps[j].b.is_empty(): continue
-		var q: Car = ps[j].car
-		var at := Vector2.ZERO
-		for b in ps[j].b: at += b.pos / float(ps[j].b.size())
-		at += q.vel * clampf(c.position.distance_to(at) / 900.0, 0.0, 0.4)
-		var d: float = c.position.distance_to(at) + ps[j].safe * 160.0 - (120.0 if _leads(j) else 0.0)
-		if d < best:
-			best = d
-			go = at
-	if not gold.is_empty() and c.position.distance_to(gold.pos) < best + 100.0: go = gold.pos + gold.vel * 0.25
+		p.go = _prey(i)
+	var go: Vector2 = p.go
 	var to := go - c.position
 	for o in OBST:   # round the things on the table
 		var v: Vector2 = o[0] - c.position
@@ -213,7 +206,25 @@ func bot(i: int, dt: float) -> Dictionary:
 			break
 	to = to.rotated(p.wob)
 	var lined := Vector2.from_angle(c.heading).dot(to.normalized()) > 0.96 and to.length() < 330.0
-	return Players.point_at(to.normalized(), c.heading, lined and randf() < 3.0 * float(p.per[1]) * dt)
+	var out := Players.point_at(to.normalized(), c.heading, lined and randf() < 3.0 * float(p.per[1]) * dt)
+	out.throttle *= BOT_PACE
+	return out
+
+## Where bot i wants to go: the nearest balloons, rather those of the leader, or the golden one.
+func _prey(i: int) -> Vector2:
+	var from: Vector2 = ps[i].car.position
+	var go := ARENA.get_center()
+	var best := INF
+	for j in n:
+		if mates(i, j) or ps[j].b.is_empty(): continue
+		var at := Vector2.ZERO
+		for b in ps[j].b: at += b.pos / float(ps[j].b.size())
+		var d: float = from.distance_to(at) + ps[j].safe * 160.0 - (120.0 if _leads(j) else 0.0)
+		if d < best:
+			best = d
+			go = at
+	if not gold.is_empty() and from.distance_to(gold.pos) < best + 100.0: go = gold.pos
+	return go
 
 # ---------------------------------------------------------------- drawing
 func _draw_table(ci: Node2D) -> void:
